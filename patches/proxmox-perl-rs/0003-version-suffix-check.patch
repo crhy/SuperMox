@@ -1,0 +1,29 @@
+The SuperMox changelog version carries a +supermox1 suffix (scripts/apply-patches.sh),
+which lands in DEB_VERSION_UPSTREAM; pve-rs and pmg-rs compare that against Cargo.toml's
+crate version, and a crate version cannot hold a +suffix. Drop the suffix before the
+comparison so the check still catches real changelog/Cargo.toml drift.
+
+diff -ruN orig/pve-rs/debian/rules new/pve-rs/debian/rules
+--- a/pve-rs/debian/rules
++++ b/pve-rs/debian/rules
+@@ -19,7 +19,7 @@
+ 	dh $@
+ 
+ override_dh_auto_configure:
+-	@perl -ne 'if (/^version\s*=\s*"(\d+(?:\.\d+)+)"/) { my $$v_cargo = $$1; my $$v_deb = "$(DEB_VERSION_UPSTREAM)"; \
++	@perl -ne 'if (/^version\s*=\s*"(\d+(?:\.\d+)+)"/) { my $$v_cargo = $$1; my $$v_deb = "$(DEB_VERSION_UPSTREAM)"; $$v_deb =~ s/\+supermox[0-9]+$$//; \
+ 	    die "ERROR: d/changelog <-> Cargo.toml version mismatch: $$v_cargo != $$v_deb\n" if $$v_cargo ne $$v_deb; exit(0); }' Cargo.toml
+ 	$(CARGO) prepare-debian $(CURDIR)/debian/cargo_registry --link-from-system
+ 	dh_auto_configure
+diff -ruN orig/pmg-rs/debian/rules new/pmg-rs/debian/rules
+--- a/pmg-rs/debian/rules
++++ b/pmg-rs/debian/rules
+@@ -19,7 +19,7 @@
+ 	dh $@
+ 
+ override_dh_auto_configure:
+-	@perl -ne 'if (/^version\s*=\s*"(\d+(?:\.\d+)+)"/) { my $$v_cargo = $$1; my $$v_deb = "$(DEB_VERSION_UPSTREAM)"; \
++	@perl -ne 'if (/^version\s*=\s*"(\d+(?:\.\d+)+)"/) { my $$v_cargo = $$1; my $$v_deb = "$(DEB_VERSION_UPSTREAM)"; $$v_deb =~ s/\+supermox[0-9]+$$//; \
+ 	    die "ERROR: d/changelog <-> Cargo.toml version mismatch: $$v_cargo != $$v_deb\n" if $$v_cargo ne $$v_deb; exit(0); }' Cargo.toml
+ 	$(CARGO) prepare-debian $(CURDIR)/debian/cargo_registry --link-from-system
+ 	dh_auto_configure
