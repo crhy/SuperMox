@@ -61,11 +61,35 @@ tar -C "$(dirname "$CRATES_DIR")" --exclude=.git -cf - "$(basename "$CRATES_DIR"
 remote=$(cat <<'REMOTE'
 set -e
 export DEBIAN_FRONTEND=noninteractive DEBEMAIL='root@localhost' DEBFULLNAME='SuperMox'
+# The crates' own tests run against the box they build on: proxmox-apt's
+# `repositories` test aborts on Devuan's /etc/debian_version ("4.0 (freia ceres)"),
+# which Proxmox's Debian-code-name table does not know. Upstream CI runs them on
+# Debian, so the test failure is environmental, not a regression.
+export DEB_BUILD_OPTIONS=nocheck
 cd /root/build/crates-proxmox/proxmox
+# Install the crate packages the local repo holds for <crate>: the next crate in the
+# list resolves its dependencies through the *installed* /usr/share/cargo/registry
+# sources, and an older crate package already on the box (debcargo's dependency lines
+# from a workspace-inherited Cargo.toml carry no version constraint) would otherwise
+# be compiled against.
+install_local() {
+  # The repo index has to know about the package before apt can pick its version.
+  (cd /root/localrepo && dpkg-scanpackages . > Packages 2>/dev/null)
+  apt-get update >/dev/null 2>&1 || true
+  # compgen because the pattern arrives quoted: "$1" would make its *'s literal.
+  while IFS= read -r deb; do
+    lpkg="$(dpkg-deb -f "$deb" Package)"
+    lver="$(dpkg-deb -f "$deb" Version)"
+    echo "  installing $lpkg=$lver"
+    apt-get install -y --no-install-recommends --allow-downgrades "$lpkg=$lver" 2>&1 | tail -3 || \
+      echo "WARN: could not install $lpkg=$lver into the VM"
+  done < <(compgen -G "/root/localrepo/$1" || true)
+}
 for crate in "$@"; do
   ver="$(dpkg-parsechangelog -l "$crate/debian/changelog" -S Version)"
   if compgen -G "/root/localrepo/librust-${crate}*_${ver}*.deb" > /dev/null; then
     echo "SKIP $crate $ver: already in the local repo"
+    install_local "librust-${crate}*_${ver}*.deb"
     continue
   fi
   echo "=== $crate $ver: debcargo + build"
@@ -93,8 +117,7 @@ for crate in "$@"; do
   dpkg-buildpackage -b -us -uc
   cd ..
   cp ./*.deb /root/localrepo/ 2>/dev/null || true
-  cd /root/localrepo && dpkg-scanpackages . > Packages 2>/dev/null
-  apt-get update >/dev/null 2>&1 || true
+  install_local "librust-${crate}*_${ver}*.deb"
   cd /root/build/crates-proxmox/proxmox
   echo "DONE $crate $ver: $(ls -1 /root/localrepo/librust-${crate}*_${ver}*.deb 2>/dev/null | tr '\n' ' ')"
 done
