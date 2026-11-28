@@ -64,7 +64,7 @@ export DEBIAN_FRONTEND=noninteractive DEBEMAIL='root@localhost' DEBFULLNAME='Sup
 cd /root/build/crates-proxmox/proxmox
 for crate in "$@"; do
   ver="$(dpkg-parsechangelog -l "$crate/debian/changelog" -S Version)"
-  if compgen -G "/root/localrepo/librust-${crate}_*${ver}*.deb" > /dev/null; then
+  if compgen -G "/root/localrepo/librust-${crate}*_${ver}*.deb" > /dev/null; then
     echo "SKIP $crate $ver: already in the local repo"
     continue
   fi
@@ -96,7 +96,7 @@ for crate in "$@"; do
   cd /root/localrepo && dpkg-scanpackages . > Packages 2>/dev/null
   apt-get update >/dev/null 2>&1 || true
   cd /root/build/crates-proxmox/proxmox
-  echo "DONE $crate $ver: $(ls -1 /root/localrepo/librust-${crate}_*${ver}*.deb 2>/dev/null | tr '\n' ' ')"
+  echo "DONE $crate $ver: $(ls -1 /root/localrepo/librust-${crate}*_${ver}*.deb 2>/dev/null | tr '\n' ' ')"
 done
 echo "CRATES-DONE"
 REMOTE
