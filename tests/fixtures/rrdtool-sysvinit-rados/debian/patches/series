@@ -1,0 +1,8 @@
+no-rpath-for-ruby
+breaks-long-man-lines
+translations
+address-t64.patch
+rrdcache_socket_location.patch
+fix-upstream-tests
+systemd-service-defaults.patch
+tcl-9.0-compat
