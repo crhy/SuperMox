@@ -114,7 +114,7 @@ while IFS= read -r l; do
     check-services | check-sh | check-overrides | dhcp-client-port | fetch-upstream | firewall-rules | \
     install-checkout | uninstall-checkout | update-checkout | drift-sync | upstream-drift-check | \
     join-e2e | lan-cluster-e2e | local-env | monthly-build-selftest | node-caps | \
-    patches | proxmox-systemd-crate | proxmox-systemd-pkg | pve-manager-sources | \
+    patches | inventory-systemd | proxmox-systemd-crate | proxmox-systemd-pkg | pve-manager-sources | \
     reap-orphans | release-check | supermox-binfmt | supermox-dhcp-client | \
     supermox-manager | supermox-tmpfiles | sync-live | sysvservice | \
     vm-boot-iso | vm-build-tooling | vm-lan-pair | vm-scripts)
@@ -143,8 +143,8 @@ done <<< "$out"
 if [ "$order_bad" -ne 0 ]; then
   fail=1
 fi
-if [ "$(printf '%s\n' "$out" | grep -cE '^[a-z0-9-]+ ')" -ne 58 ]; then
-  echo "FAIL: --list did not print the 58 registry steps"
+if [ "$(printf '%s\n' "$out" | grep -cE '^[a-z0-9-]+ ')" -ne 59 ]; then
+  echo "FAIL: --list did not print the 59 registry steps"
   printf '%s\n' "$out"
   fail=1
 fi
@@ -181,6 +181,9 @@ assert_has "DRY-RUN reap-orphans (offline): bash tests/test-reap-orphans.sh"
 assert_has "DRY-RUN supermox-tmpfiles (offline): bash tests/test-supermox-tmpfiles.sh"
 # f308: the self-test guarding scripts/check-no-systemd.sh is a monthly step too.
 assert_has "DRY-RUN no-systemd-selftest (offline): bash tests/test-check-no-systemd.sh"
+# f318: the guard for scripts/inventory-systemd.sh and the committed systemd
+# inventory is a monthly step too.
+assert_has "DRY-RUN inventory-systemd (offline): bash tests/test-inventory-systemd.sh"
 if [ -f "$root/calls" ]; then
   echo "FAIL: --dry-run called a command on PATH"
   printf '%s\n' "$(cat "$root/calls")"
@@ -299,7 +302,7 @@ for other in upstream-pins no-systemd no-systemd-selftest python-tests init-scri
   check-services check-sh dhcp-client-port fetch-upstream firewall-rules \
   install-checkout uninstall-checkout update-checkout \
   join-e2e lan-cluster-e2e local-env monthly-build-selftest node-caps \
-  patches proxmox-systemd-crate proxmox-systemd-pkg pve-manager-sources \
+  patches inventory-systemd proxmox-systemd-crate proxmox-systemd-pkg pve-manager-sources \
   reap-orphans release-check supermox-binfmt supermox-dhcp-client \
   supermox-manager supermox-tmpfiles sync-live sysvservice drift-sync upstream-drift-check check-overrides waydroid-session \
   vm-boot-iso vm-build-tooling vm-lan-pair vm-scripts; do

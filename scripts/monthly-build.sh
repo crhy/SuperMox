@@ -63,6 +63,14 @@ STEPS=(
   # offline self-test runs it against fixtures, so a regression in the
   # detection is caught by the monthly run, not just by the live check.
   'no-systemd-selftest|bash tests/test-check-no-systemd.sh|offline'
+  # f318: the guard of scripts/inventory-systemd.sh itself. The committed
+  # docs/systemd-inventory.md was already stale when this ran for the first
+  # time: nothing regenerated it, so the audit behind the "no systemd in
+  # anything we ship" claim silently drifted. This offline step re-runs the
+  # auditor against fixtures and against the local upstream tree, so the drift
+  # is caught by the monthly run. It needs upstream/ (fetch-upstream.sh); a
+  # checkout without it fails the step loudly instead of skipping it.
+  'inventory-systemd|bash tests/test-inventory-systemd.sh|offline'
   'dhcp-client-port|bash tests/test-dhcp-client-port.sh|offline'
   'fetch-upstream|bash tests/test-fetch-upstream.sh|offline'
   'firewall-rules|bash tests/test-firewall-rules.sh|offline'
