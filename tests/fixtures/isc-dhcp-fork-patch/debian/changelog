@@ -1,0 +1,3 @@
+isc-dhcp (4.4.3-P1-8) unstable; urgency=medium
+
+  * Rename /etc/apparmor.d/local/sbin.dhclient conffile (Closes: #1103503)
