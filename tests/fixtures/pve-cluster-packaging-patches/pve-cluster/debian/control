@@ -1,0 +1,42 @@
+
+
+
+
+
+
+
+
+
+               libdigest-hmac-perl,
+               libfuse-dev (>= 2.9.2),
+               libglib2.0-dev (>= 2.68),
+               libpve-access-control,
+               libpve-apiclient-perl,
+               libpve-common-perl (>= 9.1.13),
+               libqb-dev (>= 2.0.1),
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+         libqb100,
+         libsqlite3-0,
+         sqlite3,
+         systemd,
+         ${misc:Depends},
+         ${perl:Depends},
+         ${shlibs:Depends},
