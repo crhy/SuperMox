@@ -1,0 +1,10 @@
+override_dh_missing:
+	dh_missing --fail-missing
+
+# dh_systemd_enable watchdog-mux despite it being static to get it installed in
+# the correct location/package without manual intervention
+override_dh_installsystemd:
+	dh_installsystemd -ppve-ha-manager --name watchdog-mux --no-restart-after-upgrade --no-stop-on-upgrade watchdog-mux.service
+	# restart LRM first, else single-node clusters with configured HA will deadlock
+	dh_installsystemd -ppve-ha-manager --name pve-ha-lrm pve-ha-lrm.service
+	dh_installsystemd -ppve-ha-manager --name pve-ha-crm pve-ha-crm.service
