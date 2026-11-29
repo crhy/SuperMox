@@ -57,6 +57,12 @@ STEPS=(
   'build-rootfs|bash tests/test-build-rootfs.sh|offline'
   'check-services|bash tests/test-check-services.sh|offline'
   'check-sh|bash tests/test-check-sh.sh|offline'
+  # f308: the self-test that guards scripts/check-no-systemd.sh itself. The
+  # no-systemd step above only runs the live check against this source tree;
+  # it cannot tell us the detector's own assertions stopped working. This
+  # offline self-test runs it against fixtures, so a regression in the
+  # detection is caught by the monthly run, not just by the live check.
+  'no-systemd-selftest|bash tests/test-check-no-systemd.sh|offline'
   'dhcp-client-port|bash tests/test-dhcp-client-port.sh|offline'
   'fetch-upstream|bash tests/test-fetch-upstream.sh|offline'
   'firewall-rules|bash tests/test-firewall-rules.sh|offline'
@@ -149,6 +155,7 @@ prereq_build_deps_report() { return 0; }
 prereq_build_rootfs() { return 0; }
 prereq_check_services() { return 0; }
 prereq_check_sh() { return 0; }
+prereq_no_systemd_selftest() { return 0; }
 prereq_dhcp_client_port() { return 0; }
 prereq_fetch_upstream() { return 0; }
 prereq_firewall_rules() { return 0; }
