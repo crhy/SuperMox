@@ -83,5 +83,41 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(cli._split(""), [])
 
 
+class EnvPathTest(unittest.TestCase):
+    """_corosync_dir, _core_paths and _run_dir: the documented environment
+    overrides and the defaults they fall back to.
+
+    These are where the CLI writes the cluster's corosync config, its authkey
+    and the staged PVE files; a wrong default lands real files in the wrong
+    place, so both the override and the default are pinned.
+    """
+
+    def test_corosync_dir_follows_the_override(self):
+        with mock.patch.dict(os.environ, {"SUPERMOX_COROSYNC_DIR": "/staging/c"}):
+            self.assertEqual(cli._corosync_dir(), "/staging/c")
+
+    def test_corosync_dir_default_is_the_one_corosync_is_built_with(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("SUPERMOX_COROSYNC_DIR", None)
+            self.assertEqual(cli._corosync_dir(), "/etc/corosync")
+
+    def test_core_paths_are_the_three_names_under_the_corosync_dir(self):
+        with mock.patch.dict(os.environ, {"SUPERMOX_COROSYNC_DIR": "/staging/c"}):
+            self.assertEqual(
+                cli._core_paths(),
+                ("/staging/c/corosync.conf",
+                 "/staging/c/authkey",
+                 "/staging/c/corosync.conf.supermox-single"))
+
+    def test_run_dir_follows_the_override(self):
+        with mock.patch.dict(os.environ, {"SUPERMOX_RUN_DIR": "/staging/r"}):
+            self.assertEqual(cli._run_dir(), "/staging/r")
+
+    def test_run_dir_default_is_the_supermox_tmpfs_dir(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("SUPERMOX_RUN_DIR", None)
+            self.assertEqual(cli._run_dir(), "/run/supermox")
+
+
 if __name__ == "__main__":
     unittest.main()
