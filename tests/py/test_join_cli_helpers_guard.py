@@ -18,6 +18,7 @@ The pins are what the code measures (re-probed at this tip before writing the
 asserts); the join-daemon messages (f528) and the joinproto primitives (f522)
 are guarded in their own files and are NOT re-tested here.
 """
+import argparse
 import importlib.machinery
 import importlib.util
 import json
@@ -117,6 +118,118 @@ class EnvPathTest(unittest.TestCase):
         with mock.patch.dict(os.environ):
             os.environ.pop("SUPERMOX_RUN_DIR", None)
             self.assertEqual(cli._run_dir(), "/run/supermox")
+
+
+class CoreArgsTest(unittest.TestCase):
+    """_core_args: the namespace cmd_join hands to cmd_core.
+
+    cmd_join runs the core step itself by calling cmd_core with this namespace;
+    write_only must be False there, or the step join is supposed to finish
+    would stop before finish_join.
+    """
+
+    def test_write_only_is_false(self):
+        args = cli._core_args()
+        self.assertIsInstance(args, argparse.Namespace)
+        self.assertIs(args.write_only, False)
+
+
+class WriteModeTest(unittest.TestCase):
+    """_write_mode: one file, written atomically, with its mode already set.
+
+    The authkey holds corosync's shared secret, so its mode must be on the
+    bytes before the file appears under its final name - a half-second world-
+    readable authkey is what this avoids.
+    """
+
+    def test_bytes_exact_mode_and_no_tmp_left(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "authkey")
+            cli._write_mode(path, b"\x00\xffkey", 0o400)
+            with open(path, "rb") as fh:
+                self.assertEqual(fh.read(), b"\x00\xffkey")
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o400)
+            self.assertFalse(os.path.exists(path + ".tmp"),
+                             "the atomic rename left its .tmp behind")
+            self.assertEqual(os.listdir(d), ["authkey"])
+
+
+class CapsTest(unittest.TestCase):
+    """_caps: the capability tiers, from supermox-node-caps --json.
+
+    A node advertises exactly the tiers the caps helper says it has; anything
+    false, or spelled anything but "yes", must not become a capability, and no
+    failure of the helper (wrong rc, no json, binary not installed) may make
+    this node claim a tier it cannot prove.
+    """
+
+    class _Rc:
+        def __init__(self, rc, stdout):
+            self.returncode = rc
+            self.stdout = stdout
+
+    def _caps(self, stdout, rc=0):
+        calls = []
+
+        def fake_run(argv, **kwargs):
+            calls.append(argv)
+            return self._Rc(rc, stdout)
+
+        with mock.patch("subprocess.run", fake_run):
+            got = cli._caps()
+        self.assertEqual(calls, [["supermox-node-caps", "--json"]],
+                         "_caps must ask the caps helper for json")
+        return got
+
+    def test_only_true_and_yes_keys_are_kept(self):
+        got = self._caps(json.dumps({"gpu": True, "onion": "yes",
+                                     "kvm": False, "x": "no"}))
+        self.assertEqual(got, ["gpu", "onion"])
+
+    def test_a_failed_helper_is_no_tiers(self):
+        self.assertEqual(self._caps(json.dumps({"gpu": True}), rc=1), [])
+
+    def test_undecodable_stdout_is_no_tiers(self):
+        self.assertEqual(self._caps("not json at all"), [])
+
+    def test_a_missing_binary_is_no_tiers(self):
+        with mock.patch("subprocess.run",
+                        side_effect=OSError("not installed")):
+            self.assertEqual(cli._caps(), [])
+
+
+class GuestsTest(unittest.TestCase):
+    """_guests: how many VMs and containers this node runs, via pvesh.
+
+    Upstream refuses a node that runs guests as a core member, so the count
+    and every failure mode of the check are pinned: a node whose guests cannot
+    be counted must not be waved through. The _run_argv call is the scripted
+    answer; no pvesh is ever run here.
+    """
+
+    def _guests(self, answer):
+        with mock.patch.object(cli, "_run_argv", lambda argv: answer):
+            return cli._guests()
+
+    def test_counts_only_vm_and_lxc_entries(self):
+        payload = json.dumps([{"type": "vm"}, {"type": "lxc"},
+                              {"type": "storage"}, {"type": "vm"}])
+        self.assertEqual(self._guests((0, payload)), (3, None))
+
+    def test_a_failed_pvesh_is_not_an_answer_of_no_guests(self):
+        self.assertEqual(
+            self._guests((1, "boom")),
+            (None, "pvesh get /cluster/resources failed (rc=1)"))
+
+    def test_non_json_answer_is_unknown(self):
+        self.assertEqual(
+            self._guests((0, "not json at all")),
+            (None, "pvesh get /cluster/resources did not answer with json"))
+
+    def test_a_dict_answer_is_unknown(self):
+        self.assertEqual(
+            self._guests((0, "{}")),
+            (None, "pvesh get /cluster/resources answered with dict"))
 
 
 if __name__ == "__main__":
