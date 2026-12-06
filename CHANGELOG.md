@@ -51,6 +51,13 @@
   order with `OK`/`FAIL <code>`/`SKIP <reason>` per step, failures recorded without
   stopping the run, the VM steps reported SKIP with the missing prerequisite, and the
   logs plus `manifest.txt` kept under `build/monthly/<line>/` (`tests/test-monthly-build.sh`).
+- `patches/qemu-server/0004-bound-cpu-flag-probe.patch` bounds the QEMU CPU-flag
+  probe (SuperMox#12): the `query-cpu-model-expansion` QMP call gets a 30 s
+  `timeout` and `noerr`, and the probe VM is killed by pidfile (SIGTERM, then
+  SIGKILL) and force-stopped on every exit path, so pvestatd always returns to
+  its status cycle instead of stalling in `do_select` and filing no RRD history.
+  Verified offline by `tests/test-qmp-probe-bound.sh`; the first-boot-after-a-fresh-
+  install, bare-metal and ISO runs stay open on the issue.
 - Waydroid test VM and debugging notes for the Android layer.
 - `init.d/waydroid-container` owns both halves of the Android layer under
   one `update-rc.d` entry: the container (`waydroid container start`,
