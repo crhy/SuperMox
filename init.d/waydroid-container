@@ -5,24 +5,39 @@
 # Required-Stop:     $local_fs
 # Default-Start:     2 3 4 5
 # Default-Stop:      0 1 6
-# Short-Description: Waydroid Android container (the phone's UI layer)
+# Short-Description: Waydroid Android layer (container and session halves)
 ### END INIT INFO
 
-# Sysvinit service script for the Waydroid Android container. Upstream
-# waydroid only ships a unit file for an init system we do not use, and
-# dpkg's path-exclude (config in /etc/dpkg/dpkg.cfg.d) drops that file on
-# install, so nothing else starts the container on a SuperMox node.
+# Sysvinit service script for the Waydroid Android layer on a SuperMox node.
+# Upstream waydroid only ships a unit file for an init system we do not use,
+# and dpkg's path-exclude (config in /etc/dpkg/dpkg.cfg.d) drops that file on
+# install, so nothing else starts the Android layer on a SuperMox node.
 #
-# The container is the Android userspace: an LXC container that shares this
-# node's kernel and needs the binder mounts (binder_linux) and the system
-# D-Bus bus (id.waydro.Container) to talk to. Two processes are managed:
-# `waydroid container start` is the D-Bus container manager — it runs in the
-# foreground, records its pid in /run and takes SIGTERM cleanly; and the LXC
-# container itself, which we bring up headlessly (prepare_container creates
-# the waydroid0 veth bridge and loop-mounts the images, start_container runs
-# `lxc-start -F -- /init` and records its pid in /run/waydroid-container.lxc.pid).
-# The headless path deliberately skips the session layer's Wayland/pulse bind
-# mounts: only the GUI session needs a compositor, not the container.
+# The layer has two halves and this ONE script owns both, because the package
+# ships one update-rc.d entry (dh_installinit --name=waydroid-container):
+#
+#   container  `waydroid container start` - the Android userspace: an LXC
+#              container sharing this node's kernel, which needs the binder
+#              mounts (binder_linux) and the system D-Bus bus
+#              (id.waydro.Container) its init talks to. It runs in the
+#              foreground and tears itself down on SIGTERM (unmounts the
+#              rootfs, removes its tap/veth, stops sensord), so TERM is a
+#              clean stop; start-stop-daemon records the pid in /run and TERM
+#              is what stop sends. Pidfile: $PIDFILE.
+#   session    `waydroid session start` - the UI layer on top of the container.
+#              Its LXC config bind-mounts the host Wayland socket into the
+#              container, so it needs a live compositor, and it is the half
+#              that exposes the Android platform service (`waydroid app
+#              install`, `waydroid prop set`) supermox-android-setup uses.
+#              Pidfile: $SESSION_PIDFILE.
+#
+# The container -> session handover, decided here rather than left undesigned:
+# `start` brings up the container half and PROVES it, and never starts a
+# session by itself - a headless node would park a dead session next to a
+# live container and report success. `session-start` is the explicit second
+# half of the handover: it refuses unless the container is proven RUNNING and
+# a Wayland socket exists, naming the half that is missing. `stop` tears the
+# session down BEFORE the container; `restart` stays container-only.
 #
 # Refusing to start when the image is not initialized is deliberate:
 # without the image files under /var/lib/waydroid/images the container would
@@ -37,15 +52,19 @@
 NAME=waydroid-container
 DAEMON=${WAYDROID_BIN:-/usr/bin/waydroid}
 PIDFILE=${WAYDROID_PIDFILE:-/run/waydroid-container.pid}
+SESSION_PIDFILE=${WAYDROID_SESSION_PIDFILE:-/run/waydroid-session.pid}
 CONF=${WAYDROID_CONF:-/var/lib/waydroid/waydroid.cfg}
 IMG_DIR=${WAYDROID_IMG_DIR:-/var/lib/waydroid/images}
+# The LXC name waydroid gives its container; lxc-info is asked for this.
+LXC_NAME=${WAYDROID_LXC_NAME:-waydroid}
+# How long to wait for a half to prove itself (1 s per try).
+TRIES=${WAYDROID_PROVE_TRIES:-10}
 LXC_DIR=${WAYDROID_LXC_DIR:-/var/lib/waydroid/lxc}
 ROOTFS=${WAYDROID_ROOTFS:-/var/lib/waydroid/rootfs}
 NET_SH=${WAYDROID_NET_SH:-/usr/lib/waydroid/data/scripts/waydroid-net.sh}
 LXC_BIN=${WAYDROID_LXC_BIN:-/usr/bin/lxc-start}
 CONT_PIDFILE=${WAYDROID_CONTAINER_PIDFILE:-/run/waydroid-container.lxc.pid}
-LXC_INFO=${WAYDROID_LXC_INFO:-/usr/bin/lxc-info}
-# How long start waits for the container to reach RUNNING (seconds).
+# How long the headless bring-up waits for the container to reach RUNNING.
 WAIT_SECS=${WAYDROID_WAIT_SECS:-15}
 
 # waydroid's container manager bind-mounts with the binder API; without the
@@ -69,13 +88,13 @@ load_binder() {
 # start) and the loop-mounted Android rootfs (mount_rootfs). do_start() only
 # runs when a Wayland session calls Start() on id.waydro.Container, and the
 # session manager refuses to start without a live Wayland compositor. So on a
-# headless node the container is never brought up at all: lxc-start aborts at
-# once ("Failed to attach veth ... bridge interface doesn't exist", then the
-# tmpfs /dev mount on an empty rootfs). Create the prerequisites here so the
-# container can run headless; only the GUI session layer needs a compositor.
-# Best-effort: when the prerequisites are out of reach (no root, no mount
-# tools) start still proceeds and the container-state check below decides,
-# rather than aborting a start that could still have worked.
+# headless node the container is never brought up by the manager at all:
+# lxc-start aborts at once ("Failed to attach veth ... bridge interface doesn't
+# exist", then the tmpfs /dev mount on an empty rootfs). Create the
+# prerequisites here so the container can run headless; only the GUI session
+# layer needs a compositor. Best-effort: when the prerequisites are out of
+# reach (no root, no mount tools) start still proceeds and the state check
+# below decides, rather than aborting a start that could still have worked.
 prepare_container() {
   [ -x "$NET_SH" ] && "$NET_SH" start
   if ! mountpoint -q "$ROOTFS" 2>/dev/null; then
@@ -86,18 +105,17 @@ prepare_container() {
   return 0
 }
 
-# Start the container directly (headless). The container shares this node's
-# kernel and needs no compositor; we deliberately do NOT go through the session
-# layer, whose generate_session_lxc_config() bind-mounts the host Wayland and
-# pulse sockets ($XDG_RUNTIME_DIR/$WAYLAND_DISPLAY, .../pulse/native) that do
-# not exist on a headless node and would make LXC's mount setup fail.
+# Start the container directly (headless). It shares this node's kernel and
+# needs no compositor, so this is the path a headless node actually takes.
 start_container() {
   start-stop-daemon --start --quiet --background --make-pidfile \
     --pidfile "$CONT_PIDFILE" \
     --exec "$LXC_BIN" -- -n waydroid -P "$LXC_DIR" -F -- /init
 }
 
-stop_container() {
+# Tear the container down: the LXC container, its mounts and the bridge.
+# stop_container() above stops the manager daemon, which leaves all three.
+stop_lxc() {
   if [ -f "$CONT_PIDFILE" ] && kill -0 "$(cat "$CONT_PIDFILE")" 2>/dev/null; then
     start-stop-daemon --stop --quiet --retry=TERM/20/KILL/5 --pidfile "$CONT_PIDFILE"
   fi
@@ -109,61 +127,129 @@ stop_container() {
   return 0
 }
 
-# TERM/KILL the container manager daemon by pidfile (its clean shutdown path).
-stop_daemon() {
-  if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-    start-stop-daemon --stop --quiet --retry=TERM/20/KILL/5 --pidfile "$PIDFILE"
-  fi
-  rm -f "$PIDFILE"
-  return 0
-}
-
-# The LXC state of the container, as lxc-info prints it ("RUNNING", "STOPPED",
-# ...); empty when the lxc tools are missing or the container does not exist.
-# lxc-info comes from WAYDROID_LXC_INFO when set, from the default path when it
-# exists there, and otherwise from whatever PATH resolves (the tests stub it
-# through both).
+# The manager, not the pidfile, decides whether a half is up. The pid only
+# says a process was forked; these state lines are what waydroid itself
+# reports and what supermox-android-setup and the release audit check.
 container_state() {
-  info="$LXC_INFO"
-  [ -x "$info" ] || info="$(command -v lxc-info 2>/dev/null || true)"
-  [ -n "$info" ] || return 0
-  "$info" -n waydroid -P "$LXC_DIR" -s 2>/dev/null
-}
-
-# Ask the container manager whether the Android container is actually up.
-# A live daemon pid is not proof: the daemon parks on its D-Bus listener even
-# when the LXC container stopped at once. waydroid names its container "waydroid";
-# lxc-info answers with the state alone, and where the lxc tools are not installed
-# we parse waydroid's own status line ("Container: RUNNING") from its status
-# output.
-container_running() {
-  if [ -x "$LXC_INFO" ] || command -v lxc-info >/dev/null 2>&1; then
-    case "$(container_state)" in
-      *RUNNING*) return 0 ;;
-    esac
-    return 1
+  # The lxc tools are authoritative where they are installed; waydroid's
+  # own status output is the fallback on nodes without them.
+  if command -v lxc-info >/dev/null 2>&1; then
+    lxc-info -n "$LXC_NAME" --state --no-header 2>/dev/null | tr -d ' \t\r\n'
+  else
+    "$DAEMON" status 2>/dev/null | sed -n 's/^Container:[[:space:]]*//p' |
+      head -1
   fi
-  "$DAEMON" status 2>/dev/null | grep -q 'Container:[[:space:]]*RUNNING'
 }
 
-# Poll for the container to reach RUNNING. lxc-start -F only returns once the
-# container is up, and a container that dies at once (bad config, missing binder
-# nodes) leaves both pidfiles looking fine, so the state - not the pids - is
-# what proves the Android layer is actually alive.
-wait_container() {
+session_state() {
+  # The session half is not an LXC container: only waydroid knows about it.
+  "$DAEMON" status 2>/dev/null | sed -n 's/^Session:[[:space:]]*//p' |
+    head -1
+}
+
+# Prove a half after forking it: the recorded pid must stay alive AND the
+# manager must report RUNNING. Failing fast matters more than waiting long -
+# a broken start must be reported, not hidden behind a fixed sleep.
+prove_half() {
+  # $1 = pidfile of the half, $2 = function that reports its state.
+  # Two bounds, and the smaller one wins: TRIES caps the polls, WAIT_SECS caps
+  # the wall clock, so an operator who asks for a short wait gets a short wait
+  # rather than TRIES seconds of it.
   i=0
-  while [ "$i" -lt "$WAIT_SECS" ]; do
-    container_running && return 0
+  while [ "$i" -lt "$TRIES" ] && [ "$i" -lt "$WAIT_SECS" ]; do
+    state=$("$2")
+    if [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null &&
+      [ "$state" = "RUNNING" ]; then
+      return 0
+    fi
     sleep 1
     i=$((i + 1))
   done
   return 1
 }
 
+# A live pid for a half: the pidfile first, else the daemon's own command
+# line, because /run is cleared on reboot while the daemon survives.
+live_pid() {
+  # $1 = pidfile, $2 = command line fragment of that half's daemon
+  if [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; then
+    cat "$1"
+    return 0
+  fi
+  orphan=$(pgrep -f "$DAEMON $2" | head -1)
+  if [ -n "$orphan" ]; then
+    # Trailing | marks "found without a pidfile", so status can say so.
+    printf '%s|\n' "$orphan"
+  fi
+  return 0
+}
+
+# Format a live_pid result for a status line.
+pid_note() {
+  case "$1" in
+    '') printf '' ;;
+    *'|') printf ' (pid %s, no pidfile)' "${1%|}" ;;
+    *) printf ' (pid %s)' "$1" ;;
+  esac
+}
+
+# Where the compositor socket is. The session layer bind-mounts it, so a
+# session without one starts and dies; refuse instead of pretending.
+wayland_socket() {
+  if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    for s in "$XDG_RUNTIME_DIR"/wayland-*.sock; do
+      [ -S "$s" ] && printf '%s\n' "$s" && return 0
+    done
+  fi
+  if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    # Set but not resolvable as a socket: still the compositor's name, and
+    # enough to know a compositor was asked for.
+    printf 'WAYLAND_DISPLAY=%s\n' "$WAYLAND_DISPLAY"
+  fi
+  return 0
+}
+
+# Tear the session half down. Never touches the container: the session is
+# the UI layer on top of it, and stopping it must not kill the Android
+# userspace underneath.
+stop_session() {
+  if [ -f "$SESSION_PIDFILE" ] &&
+    kill -0 "$(cat "$SESSION_PIDFILE")" 2>/dev/null; then
+    # TERM, the session's clean shutdown path; KILL only if it is stubborn.
+    start-stop-daemon --stop --quiet --retry=TERM/20/KILL/5 \
+      --pidfile "$SESSION_PIDFILE"
+    rc=$?
+  else
+    # No live pid: /run is cleared on reboot while the session daemon may
+    # still be up (started by hand). Ask the manager; it is idempotent.
+    "$DAEMON" session stop >/dev/null 2>&1 || true
+    rc=0
+  fi
+  rm -f "$SESSION_PIDFILE"
+  return "$rc"
+}
+
+stop_container() {
+  if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+    # TERM, the daemon's clean shutdown path; KILL only if it is stubborn.
+    start-stop-daemon --stop --quiet --retry=TERM/20/KILL/5 --pidfile "$PIDFILE"
+    rc=$?
+  else
+    # No live pid: the container may still be up (started by hand), and so
+    # may the service daemon itself - /run is cleared on reboot, and a
+    # daemon left behind keeps its D-Bus name, which makes a later start
+    # fail with "already running".
+    "$DAEMON" container stop >/dev/null 2>&1 || true
+    pkill -f "$DAEMON container start" 2>/dev/null || true
+    rc=0
+  fi
+  rm -f "$PIDFILE"
+  return "$rc"
+}
 
 case "$1" in
   start)
-    log_begin_msg "Starting $NAME"
+    log_begin_msg "Starting $NAME (container half)"
     if [ ! -x "$DAEMON" ]; then
       log_end_msg 1
       exit 1
@@ -178,11 +264,7 @@ case "$1" in
       exit 1
     fi
     load_binder
-    if ! prepare_container; then
-      log_end_msg 1
-      exit 1
-    fi
-    start_container
+    prepare_container
     start-stop-daemon --start --quiet --background --make-pidfile \
       --pidfile "$PIDFILE" --exec "$DAEMON" -- container start
     rc=$?
@@ -190,108 +272,163 @@ case "$1" in
       log_end_msg "$rc"
       exit "$rc"
     fi
-    # Both halves must hold before this start is called a success: the pid
-    # start-stop-daemon recorded is still alive (a missing pidfile is a failure,
-    # not a pass), and the container manager reports the container RUNNING. Bounded
-    # wait - 10 x 1 s, no fixed sleep - so a start that needs a moment to bring
-    # the container up still passes, and one that is dead is reported.
-    pid_ok=0
-    state_ok=0
-    i=0
-    while [ "$i" -lt 10 ]; do
-      i=$((i + 1))
+    # Bring the container up directly as well: the manager parks on its D-Bus
+    # listener and only starts the LXC container when a Wayland session calls
+    # Start() on it, which a headless node never does. Best-effort for the
+    # same reason prepare_container is: when the manager did start it, this
+    # has nothing to do and the state check below is the only judge.
+    start_container || true
+    # The fork is not proof: wait for the recorded pid to stay alive and for
+    # the manager to report the container RUNNING, and name the half that
+    # failed if it does not.
+    if ! prove_half "$PIDFILE" container_state; then
+      # Name what failed: a daemon that did not stay up is a pid failure, and
+      # one that stayed up but never reached RUNNING is a state failure. The
+      # two are reported differently because the fixes are different.
       if [ ! -f "$PIDFILE" ] || ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-        pid_ok=0
-        break
-      fi
-      pid_ok=1
-      if container_running; then
-        state_ok=1
-        break
-      fi
-      sleep 1
-    done
-    if [ "$pid_ok" -ne 1 ] || [ "$state_ok" -ne 1 ]; then
-      if [ "$pid_ok" -ne 1 ]; then
-        printf '%s: %s daemon did not stay up (no live pid in %s)\n' "$NAME" "$NAME" "$PIDFILE" >&2
+        printf '%s: %s daemon did not stay up (no live pid in %s)\n' \
+          "$NAME" "$NAME" "$PIDFILE" >&2
       else
-        printf '%s: %s daemon is up but the container is not RUNNING\n' "$NAME" "$NAME" >&2
+        printf '%s: container half failed to come up (pid %s, state %s)\n' \
+          "$NAME" "$(cat "$PIDFILE" 2>/dev/null)" "$(container_state)" >&2
       fi
-      # Tear the half-started layer down so a later start cannot mistake it
-      # for a working container, and leave no stale pidfile behind.
       "$DAEMON" container stop >/dev/null 2>&1 || true
-      stop_daemon
-      stop_container
       rm -f "$PIDFILE"
+      # The headless lxc-start is ours: leaving it running after a failed
+      # start means the next start finds the container already there.
+      stop_lxc
       log_end_msg 1
       exit 1
     fi
-    # Success means the container is RUNNING, not merely that two processes
-    # were launched: a container that dies at once (the t60b failure) must not
-    # report a clean start. Undo whatever was started before failing.
-    if ! wait_container; then
-      log_failure_msg "$NAME: container did not reach RUNNING state within ${WAIT_SECS}s"
-      stop_daemon
-      stop_container
+    # The session half is deliberately NOT started here: it needs a Wayland
+    # compositor this boot may not have. Run session-start once one is up.
+    log_end_msg 0
+    ;;
+  session-start)
+    log_begin_msg "Starting $NAME (session half)"
+    if [ ! -x "$DAEMON" ]; then
+      log_end_msg 1
+      exit 1
+    fi
+    # (a) the container half must be proven RUNNING first: the session
+    # bind-mounts into the container's rootfs.
+    if [ "$(container_state)" != "RUNNING" ]; then
+      printf '%s: session half refused, container half is %s (run start first)\n' \
+        "$NAME" "$(container_state)" >&2
+      log_end_msg 1
+      exit 1
+    fi
+    # (b) a Wayland socket, because the session layer bind-mounts the
+    # compositor socket into the container.
+    if [ -z "$(wayland_socket)" ]; then
+      printf '%s: session half refused, no Wayland socket (set WAYLAND_DISPLAY, or put wayland-*.sock in XDG_RUNTIME_DIR, once a compositor is up)\n' "$NAME" >&2
+      log_end_msg 1
+      exit 1
+    fi
+    start-stop-daemon --start --quiet --background --make-pidfile \
+      --pidfile "$SESSION_PIDFILE" --exec "$DAEMON" -- session start
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+      log_end_msg "$rc"
+      exit "$rc"
+    fi
+    if ! prove_half "$SESSION_PIDFILE" session_state; then
+      printf '%s: session half failed to come up (pid %s, state %s)\n' \
+        "$NAME" "$(cat "$SESSION_PIDFILE" 2>/dev/null)" "$(session_state)" >&2
+      "$DAEMON" session stop >/dev/null 2>&1 || true
+      rm -f "$SESSION_PIDFILE"
+      log_end_msg 1
       exit 1
     fi
     log_end_msg 0
     ;;
   stop)
     log_begin_msg "Stopping $NAME"
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-      # TERM, the daemon's clean shutdown path; KILL only if it is stubborn.
-      start-stop-daemon --stop --quiet --retry=TERM/20/KILL/5 --pidfile "$PIDFILE"
-      rc=$?
-    else
-      # No live pid: the container may still be up (started by hand), and so
-      # may the service daemon itself - /run is cleared on reboot, and a
-      # daemon left behind keeps its D-Bus name, which makes a later start
-      # fail with "already running".
-      "$DAEMON" container stop >/dev/null 2>&1 || true
-      pkill -f "$DAEMON container start" 2>/dev/null || true
-      rc=0
-    fi
+    # Session first: it holds the container's Wayland bind mount, and
+    # tearing the container down underneath it leaves the session daemon
+    # holding dead mounts.
+    stop_session
+    rc_session=$?
     stop_container
-    rm -f "$PIDFILE"
+    rc_container=$?
+    # The manager stopping does not unmount the rootfs or remove the bridge.
+    stop_lxc
+    rc="$rc_container"
+    [ "$rc_session" -ne 0 ] && rc="$rc_session"
     log_end_msg "$rc"
+    exit "$rc"
+    ;;
+  session-stop)
+    log_begin_msg "Stopping $NAME (session half)"
+    stop_session
+    rc=$?
+    log_end_msg "$rc"
+    exit "$rc"
+    ;;
+  session-status)
+    sstate=$(session_state)
+    spid=$(live_pid "$SESSION_PIDFILE" "session start")
+    snote=$(pid_note "$spid")
+    if [ "$sstate" = "RUNNING" ] || [ -n "$spid" ]; then
+      printf '%s session is running%s\n' "$NAME" "$snote"
+      exit 0
+    fi
+    printf '%s session is not running (state %s)\n' "$NAME" "$sstate"
+    exit 3
     ;;
   restart)
+    # Container-only on purpose: stop tears both halves down, start brings
+    # the container back and proves it, and the session half returns only
+    # when an explicit session-start runs with a compositor present.
     "$0" stop
     "$0" start
     ;;
   status)
-    daemon_pid=""
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-      daemon_pid=$(cat "$PIDFILE")
+    cstate=$(container_state)
+    sstate=$(session_state)
+    cpid=$(live_pid "$PIDFILE" "container start")
+    spid=$(live_pid "$SESSION_PIDFILE" "session start")
+    cnote=$(pid_note "$cpid")
+    snote=$(pid_note "$spid")
+    if [ "$cstate" = "RUNNING" ] || [ -n "$cpid" ]; then
+      if [ "$cstate" = "RUNNING" ]; then
+        printf '%s container is running%s\n' "$NAME" "$cnote"
+      else
+        # A live daemon pid is not proof the container is up: the manager
+        # parks on its D-Bus listener even when the LXC container stopped at
+        # once. The half is still up as far as the exit code goes, but what
+        # the operator has to see is the state.
+        printf '%s container is not running (state %s), daemon alive%s\n' \
+          "$NAME" "$cstate" "$cnote"
+      fi
+      c=0
     else
-      # The daemon outlives /run across a reboot, so a missing pidfile does
-      # not mean not running; match the daemon's own command line.
-      orphan=$(pgrep -f "$DAEMON container start" | head -1)
-      [ -n "$orphan" ] && daemon_pid=$orphan
+      printf '%s container is not running (state %s)\n' "$NAME" "$cstate"
+      c=3
     fi
-    state=$(container_state)
-    running=0
-    case "$state" in *RUNNING*) running=1 ;; esac
-    # Running means both halves: the manager daemon AND a RUNNING container.
-    if [ -n "$daemon_pid" ] && [ "$running" = 1 ]; then
-      printf '%s is running (daemon pid %s, container RUNNING)\n' "$NAME" "$daemon_pid"
+    if [ "$sstate" = "RUNNING" ] || [ -n "$spid" ]; then
+      printf '%s session is running%s\n' "$NAME" "$snote"
+      s=0
+    else
+      printf '%s session is not running (state %s)\n' "$NAME" "$sstate"
+      s=3
+    fi
+    # The exit code names which half is up: 0 both, 1 container only (the
+    # headless-node state), 2 session only (cannot outlive its container),
+    # 3 neither.
+    if [ "$c" -eq 0 ] && [ "$s" -eq 0 ]; then
       exit 0
     fi
-    if [ -z "$daemon_pid" ] && [ "$running" = 0 ]; then
-      printf '%s is not running\n' "$NAME"
-      exit 3
+    if [ "$c" -eq 0 ]; then
+      exit 1
     fi
-    # Exactly one half is up (daemon without a container, or a container
-    # brought up by hand without the daemon): the service is half-broken and
-    # a boot must not read that as healthy. LSB 1 = "dead but pid file exists"
-    # is the closest code for a service that is only partly up.
-    [ -n "$state" ] || state="not RUNNING"
-    printf '%s: daemon %s, container %s\n' "$NAME" "${daemon_pid:-not running}" "$state"
-    exit 1
+    if [ "$s" -eq 0 ]; then
+      exit 2
+    fi
+    exit 3
     ;;
   *)
-    echo "Usage: $0 {start|stop|restart|status}" >&2
+    echo "Usage: $0 {start|stop|restart|status|session-start|session-stop|session-status}" >&2
     exit 2
     ;;
 esac

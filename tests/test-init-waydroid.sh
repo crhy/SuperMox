@@ -150,7 +150,13 @@ run_svc() {
   env "${svc_env[@]}" sh "$1" "${@:2}"
 }
 
-# Case 1: the container reaches RUNNING -> start 0, status 0.
+# Case 1: the container reaches RUNNING -> start 0, status 1.
+#
+# status used to be 0 here. It is 1 now because the init script owns the
+# Waydroid session half as well, and the exit code names both halves:
+# 0 = both up, 1 = container only, 2 = session only, 3 = neither. A headless
+# node has no session, so its steady state is 1. test-waydroid-session.sh
+# pins the same contract; the two tests drive the same init script.
 printf 'running\n' > "$state_dir/mode"
 if ! run_svc "$src" start; then
   echo "FAIL: start exited non-zero although the container reached RUNNING"
@@ -160,10 +166,20 @@ if [ "$(cat "$state_dir/state")" != "RUNNING" ]; then
   echo "FAIL: container state is not RUNNING after a good start"
   fail=1
 fi
-if ! run_svc "$src" status; then
-  echo "FAIL: status exited non-zero with daemon and container up"
+status_out=$(run_svc "$src" status; echo "rc=$?")
+rc=${status_out##*rc=}
+if [ "$rc" != "1" ]; then
+  echo "FAIL: status exited $rc with daemon and container up but no session (want 1)"
   fail=1
 fi
+case "$status_out" in
+  *"container is running"*) ;;
+  *) echo "FAIL: status did not say the container is running: $status_out"; fail=1 ;;
+esac
+case "$status_out" in
+  *"session is not running"*) ;;
+  *) echo "FAIL: status did not name the session half: $status_out"; fail=1 ;;
+esac
 
 # Case 2: the container stays STOPPED -> start must fail (1) and undo what
 # it started, and status must report the half-broken state as 1.

@@ -95,8 +95,8 @@ chmod +x "$tmp/bin/lxc-info"
 
 # A PATH with no lxc-info anywhere: the case where the lxc tools are not
 # installed and container_running has to fall back to `waydroid status`.
-for c in sh cat rm sleep grep tr chmod pgrep start-stop-daemon logger \
-  tty stty sed expr date uname env; do
+for c in sh cat rm sleep grep tr chmod pgrep pkill start-stop-daemon logger \
+  tty stty sed expr date uname env head mkdir mount umount mountpoint; do
   p="$(command -v "$c" || true)"
   if [ -n "$p" ]; then
     ln -s "$p" "$tmp/tools/$c"

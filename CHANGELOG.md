@@ -52,6 +52,16 @@
   stopping the run, the VM steps reported SKIP with the missing prerequisite, and the
   logs plus `manifest.txt` kept under `build/monthly/<line>/` (`tests/test-monthly-build.sh`).
 - Waydroid test VM and debugging notes for the Android layer.
+- `init.d/waydroid-container` owns both halves of the Android layer under
+  one `update-rc.d` entry: the container (`waydroid container start`,
+  pid `/run/waydroid-container.pid`) and the session (`waydroid session
+  start`, pid `/run/waydroid-session.pid`, the half that bind-mounts the
+  Wayland socket and serves `waydroid app install`). `start` proves the
+  container RUNNING and never starts a session; `session-start` refuses
+  unless the container is RUNNING and a Wayland socket exists, naming the
+  missing half; `stop` tears the session down first; `status` reports
+  both halves. `tests/test-waydroid-session.sh` covers start, stop,
+  reboot and the refusals offline (#7).
 - SuperMox Manager: page registry (one module per page), every module shipped and
   smoke-tested by the gate, live test harness (`tests/manager-live.sh`), and native pages
   for VM creation, container creation from templates, storage content, node
@@ -143,6 +153,9 @@
   SuperMox apt repository configured on installed systems, no `+supermoxN` version
   suffix on rebuilt components, no release routine. The pins are in place (item 2);
   what they pin to is not published yet.
+- Android session layer: the handover is implemented and tested offline,
+  but `Session: RUNNING` on a real amd64 VM with seatd and weston, the
+  Lawnchair install and a compositor screenshot are still unverified (#7).
 - Web UI still shows Proxmox branding (not yet rebranded in the running UI).
 - ZFS is opt-in (requires `zfs-dkms` built against the installed kernel).
 - Clustering is verified between two VMs on one virtual LAN, not yet between two
