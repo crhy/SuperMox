@@ -4,6 +4,9 @@
 
 ### Added
 
+- Top-level `LICENSE`: the full GNU Affero General Public License, version 3 or
+  later (`AGPL-3.0-or-later`) — the licence the repo's own
+  `packaging/*/debian/copyright` files already declare (#5).
 - Proxmox VE 9.2 (pve-manager 9.2.24, qemu-server 9.2.13, pve-container 6.1.15) built
   from source on Devuan Ceres, running under sysvinit with zero systemd.
 - Web UI on port 8006, survives reboot.
@@ -30,7 +33,24 @@
   secret (`src/supermox/locator.py`).
 - Daemon stderr reaches syslog under sysvinit (`scripts/supermox-logpipe`).
 - `scripts/check-overrides.sh`: offline check of `config/upstream-overrides.txt`.
+- pve-container's host-managed container DHCP ported to a maintained client (#9):
+  `manage_dhclient` keeps `/sbin/dhclient` as the fallback and otherwise runs the
+  container image's busybox `udhcpc6`/`udhcpc` one-shot through the new
+  `/usr/share/lxc/hooks/pve-dhcp-client` adapter, which translates the client's
+  environment into the `dhclient-script` contract (`reason`, `new_ip_address`,
+  routers, DNS) and writes under `ROOTFS`; `patches/pve-container/0003-maintained-dhcp-client.patch`
+  and the adapter's contract are checked offline by `tests/test-dhcp-client-port.sh`.
 - Waydroid test VM and debugging notes for the Android layer.
+- `init.d/waydroid-container` owns both halves of the Android layer under
+  one `update-rc.d` entry: the container (`waydroid container start`,
+  pid `/run/waydroid-container.pid`) and the session (`waydroid session
+  start`, pid `/run/waydroid-session.pid`, the half that bind-mounts the
+  Wayland socket and serves `waydroid app install`). `start` proves the
+  container RUNNING and never starts a session; `session-start` refuses
+  unless the container is RUNNING and a Wayland socket exists, naming the
+  missing half; `stop` tears the session down first; `status` reports
+  both halves. `tests/test-waydroid-session.sh` covers the handover and
+  the refusals offline (#7).
 - SuperMox Manager: page registry (one module per page), every module shipped and
   smoke-tested by the gate, live test harness (`tests/manager-live.sh`), and native pages
   for VM creation, container creation from templates, storage content, node
@@ -97,6 +117,9 @@
 
 ### Known limitations
 
+- Android session layer: the handover is implemented and tested offline,
+  but `Session: RUNNING` on a real amd64 VM with seatd and weston, the
+  Lawnchair install and a compositor screenshot are still unverified (#7).
 - The PC-edition ISO is built and boot-tested in a VM, but installing it to disk with
   its installer is not tested yet (issue #8).
 - Installed systems have no update channel yet (issue #10).
@@ -105,6 +128,9 @@
   physical machines. If a node fails after being admitted to the corosync cluster but
   before joining it, the member does not yet remove it again by itself.
 - amd64 only so far; arm64 and other architectures planned but untested.
+- Container DHCP (#9): the live test that creates an OCI application container with
+  a host-managed network in the test VM is still open, and the interim
+  `isc-dhcp-client` fork has not been dropped.
 - Ceph storage built but untested.
 - Manager node shell window (copy/paste) and guest consoles are not finished yet
   (parked tasks t70b and t71).
