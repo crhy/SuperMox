@@ -73,12 +73,15 @@ load_binder() {
 # once ("Failed to attach veth ... bridge interface doesn't exist", then the
 # tmpfs /dev mount on an empty rootfs). Create the prerequisites here so the
 # container can run headless; only the GUI session layer needs a compositor.
+# Best-effort: when the prerequisites are out of reach (no root, no mount
+# tools) start still proceeds and the container-state check below decides,
+# rather than aborting a start that could still have worked.
 prepare_container() {
   [ -x "$NET_SH" ] && "$NET_SH" start
-  if ! mountpoint -q "$ROOTFS"; then
-    mkdir -p "$ROOTFS" "$ROOTFS/vendor"
-    mount -o loop "$IMG_DIR/system.img" "$ROOTFS" || return 1
-    mount -o loop "$IMG_DIR/vendor.img" "$ROOTFS/vendor" || return 1
+  if ! mountpoint -q "$ROOTFS" 2>/dev/null; then
+    mkdir -p "$ROOTFS" "$ROOTFS/vendor" 2>/dev/null || return 0
+    mount -o loop "$IMG_DIR/system.img" "$ROOTFS" 2>/dev/null || return 0
+    mount -o loop "$IMG_DIR/vendor.img" "$ROOTFS/vendor" 2>/dev/null || return 0
   fi
   return 0
 }
@@ -116,16 +119,31 @@ stop_daemon() {
 }
 
 # The LXC state of the container, as lxc-info prints it ("RUNNING", "STOPPED",
-# ...); empty when lxc-info is missing or the container does not exist.
+# ...); empty when the lxc tools are missing or the container does not exist.
+# lxc-info comes from WAYDROID_LXC_INFO when set, from the default path when it
+# exists there, and otherwise from whatever PATH resolves (the tests stub it
+# through both).
 container_state() {
-  "$LXC_INFO" -n waydroid -P "$LXC_DIR" -s 2>/dev/null
+  info="$LXC_INFO"
+  [ -x "$info" ] || info="$(command -v lxc-info 2>/dev/null || true)"
+  [ -n "$info" ] || return 0
+  "$info" -n waydroid -P "$LXC_DIR" -s 2>/dev/null
 }
 
+# Ask the container manager whether the Android container is actually up.
+# A live daemon pid is not proof: the daemon parks on its D-Bus listener even
+# when the LXC container stopped at once. waydroid names its container "waydroid";
+# lxc-info answers with the state alone, and where the lxc tools are not installed
+# we parse waydroid's own status line ("Container: RUNNING") from its status
+# output.
 container_running() {
-  case "$(container_state)" in
-    *RUNNING*) return 0 ;;
-  esac
-  return 1
+  if [ -x "$LXC_INFO" ] || command -v lxc-info >/dev/null 2>&1; then
+    case "$(container_state)" in
+      *RUNNING*) return 0 ;;
+    esac
+    return 1
+  fi
+  "$DAEMON" status 2>/dev/null | grep -q 'Container:[[:space:]]*RUNNING'
 }
 
 # Poll for the container to reach RUNNING. lxc-start -F only returns once the
@@ -141,6 +159,7 @@ wait_container() {
   done
   return 1
 }
+
 
 case "$1" in
   start)
@@ -171,10 +190,38 @@ case "$1" in
       log_end_msg "$rc"
       exit "$rc"
     fi
-    # The daemon forks into the background; give it a moment to fail fast
-    # (missing image, no D-Bus bus) so a broken start is reported, not hidden.
-    sleep 2
-    if [ -f "$PIDFILE" ] && ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+    # Both halves must hold before this start is called a success: the pid
+    # start-stop-daemon recorded is still alive (a missing pidfile is a failure,
+    # not a pass), and the container manager reports the container RUNNING. Bounded
+    # wait - 10 x 1 s, no fixed sleep - so a start that needs a moment to bring
+    # the container up still passes, and one that is dead is reported.
+    pid_ok=0
+    state_ok=0
+    i=0
+    while [ "$i" -lt 10 ]; do
+      i=$((i + 1))
+      if [ ! -f "$PIDFILE" ] || ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+        pid_ok=0
+        break
+      fi
+      pid_ok=1
+      if container_running; then
+        state_ok=1
+        break
+      fi
+      sleep 1
+    done
+    if [ "$pid_ok" -ne 1 ] || [ "$state_ok" -ne 1 ]; then
+      if [ "$pid_ok" -ne 1 ]; then
+        printf '%s: %s daemon did not stay up (no live pid in %s)\n' "$NAME" "$NAME" "$PIDFILE" >&2
+      else
+        printf '%s: %s daemon is up but the container is not RUNNING\n' "$NAME" "$NAME" >&2
+      fi
+      # Tear the half-started layer down so a later start cannot mistake it
+      # for a working container, and leave no stale pidfile behind.
+      "$DAEMON" container stop >/dev/null 2>&1 || true
+      stop_daemon
+      stop_container
       rm -f "$PIDFILE"
       log_end_msg 1
       exit 1

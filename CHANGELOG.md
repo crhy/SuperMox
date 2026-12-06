@@ -94,6 +94,12 @@
   helpers, and refuses an image that contains systemd.
 - Build tooling: patches must apply exactly (no fuzz), superseded packages are pruned,
   VMs can always be stopped and never start twice, and the gate builds and runs every test.
+- `init.d/waydroid-container`: `start` reported success while the Android
+  container was down - a live daemon pid next to a stopped container passed,
+  and a missing pidfile passed too. It now waits for both the recorded pid
+  and the container manager's LXC state (RUNNING), stops the container and
+  exits non-zero when either is missing, and `tests/test-waydroid-container.sh`
+  covers it (#7).
 
 ### Known limitations
 
