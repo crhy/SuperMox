@@ -23,7 +23,7 @@ from supermox import joinproto, secret
 from supermox import state as state_mod
 
 PHRASE = "abandon " * 11 + "about"
-SOURCE_MD5 = "2e0d186c4749fba65e84f7442e4273fb"
+SOURCE_MD5 = "1eeb14cd8215929debcb5e09d8cc96ab"
 SOURCE_PATH = os.path.abspath(state_mod.__file__)
 
 _FILES = {
