@@ -9,8 +9,8 @@
 # gap closed here:
 #   * stanza well-formedness of BOTH files (the stanzas()/check_pin parser),
 #   * every priority stanza in supermox-origins (local 999 > SuperMox 990,
-#     Proxmox 100, swtpm 600, the -1 Proxmox + Devuan blocks, the libpve-network
-#     version hold at 990),
+#     Proxmox 100, swtpm 600, the -1 Proxmox + Devuan blocks) and the absence
+#     of any version hold (docs/notes/supermox-track-current-proxmox.md),
 #   * the EXACT six-name list in supermox-no-systemd, each a real package name,
 #   * apt itself parsing both files (Dir::Etc::preferences, no E: line),
 #   * single source of truth: conffiles + debian/rules install the SAME files the
@@ -124,9 +124,11 @@ check_origins() {
       fi
     done
   fi
-  # libpve-network-* held at the release the pinned tree was cut with (1.6.7).
-  if ! has 'version 1.6.7*' 990 'libpve-network-*'; then
-    printf 'FAIL libpve-network-* is not held at Pin: version 1.6.7* / Pin-Priority: 990\n'
+  # No version holds (docs/notes/supermox-track-current-proxmox.md): a version pin
+  # silently blocks whatever the pinned tree needs next month, as the libpve-network
+  # 1.6.7 hold did when pve-manager 9.3.1 grew libpve-network-api-perl >= 1.6.11.
+  if printf '%s\n' "$s" | awk -F'\t' '$2 ~ /^version / { found = 1 } END { exit found ? 0 : 1 }'; then
+    printf 'FAIL supermox-origins holds a package version (SuperMox ships no version pins)\n'
     bad=1
   fi
 
@@ -273,6 +275,16 @@ else
   printf 'OK: check_origins rejects a pin file missing its Pin: origin "" 999 record\n'
 fi
 
+#    (c) a version-hold stanza added -> the no-version-pin guard FAILS.
+cp "$origins" "$root/c-origins"
+printf '\nPackage: libpve-network-*\nPin: version 1.6.7*\nPin-Priority: 990\n' >> "$root/c-origins"
+if check_origins "$root/c-origins" >/dev/null 2>&1; then
+  printf 'FAIL check_origins accepted a pin file carrying a Pin: version hold\n'
+  fail=1
+else
+  printf 'OK: check_origins rejects a pin file carrying a Pin: version hold\n'
+fi
+
 # 5) the shipped targets were never touched by any tamper.
 if [ "$(md5sum "$origins" | cut -d' ' -f1)" != "$md5_origins" ]; then
   printf 'FAIL supermox-origins was modified (md5 changed)\n'
@@ -287,4 +299,4 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 
-echo "OK: both apt pin conffiles are well-formed: supermox-origins keeps local 999 > SuperMox 990 > Proxmox 100, swtpm 600, every rebuilt package refused from the Proxmox origin at -1, the Devuan forks at -1, and libpve-network-* held at 1.6.7; supermox-no-systemd names exactly the six systemd packages (packages only); apt parses both; conffiles/debian/rules/build-iso.sh keep them as one source and no scripts/ file re-types the stanzas"
+echo "OK: both apt pin conffiles are well-formed: supermox-origins keeps local 999 > SuperMox 990 > Proxmox 100, swtpm 600, every rebuilt package refused from the Proxmox origin at -1, the Devuan forks at -1, and no version hold (docs/notes/supermox-track-current-proxmox.md); supermox-no-systemd names exactly the six systemd packages (packages only); apt parses both; conffiles/debian/rules/build-iso.sh keep them as one source and no scripts/ file re-types the stanzas"
