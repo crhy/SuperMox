@@ -28,13 +28,28 @@ STEPS=(
   'no-systemd|bash scripts/check-no-systemd.sh --source .|offline'
   'python-tests|bash tests/test-python.sh|offline'
   'init-scripts|bash tests/test-init-scripts.sh|offline'
+  # f289: the init-scripts step above is only a LINT (sh -n, LSB header fields,
+  # start/stop cases, no bare systemd text). The behavioural init-* steps below
+  # actually exercise each service script's behaviour offline against fake
+  # helpers under build/, so a whole month cannot drift while a service script
+  # regresses. The three environment FAILs (test-build-iso.sh,
+  # test-init-sync.sh, test-supermox-ve.sh) stay out until their build
+  # prerequisites exist; test-init-sync.sh is not test-init-sync-flags.sh.
+  'init-cgroups|bash tests/test-init-cgroups.sh|offline'
+  'init-corosync|bash tests/test-init-corosync.sh|offline'
+  'init-hosts|bash tests/test-init-hosts.sh|offline'
+  'init-joind|bash tests/test-init-joind.sh|offline'
+  'init-networking|bash tests/test-init-networking.sh|offline'
+  'init-pve-cluster|bash tests/test-init-pve-cluster.sh|offline'
+  'init-waydroid|bash tests/test-init-waydroid.sh|offline'
+  'init-wg|bash tests/test-init-wg.sh|offline'
+  'init-sync-flags|bash tests/test-init-sync-flags.sh|offline'
   'repo-layout|bash tests/test-repo-layout.sh|offline'
   'iso-prepare|bash scripts/build-iso.sh --prepare-only|offline'
   # f250: the newer 11.26 offline checks, every offline tests/test-*.sh that a
-  # step above does not already run. init-* are covered by the init-scripts
-  # step; the three environment FAILs (test-build-iso.sh, test-init-sync.sh,
-  # test-supermox-ve.sh) stay out until their build prerequisites exist.
+  # step above does not already run.
   'android-setup|bash tests/test-android-setup.sh|offline'
+  'waydroid-session|bash tests/test-waydroid-session.sh|offline'
   'apt-repo|bash tests/test-apt-repo.sh|offline'
   'arch|bash tests/test-arch.sh|offline'
   'branding|bash tests/test-branding.sh|offline'
@@ -46,6 +61,8 @@ STEPS=(
   'fetch-upstream|bash tests/test-fetch-upstream.sh|offline'
   'firewall-rules|bash tests/test-firewall-rules.sh|offline'
   'install-checkout|bash tests/test-install-checkout.sh|offline'
+  'uninstall-checkout|bash tests/test-uninstall-checkout.sh|offline'
+  'update-checkout|bash tests/test-update-checkout.sh|offline'
   'join-e2e|bash tests/test-join-e2e.sh|offline'
   'lan-cluster-e2e|bash tests/test-lan-cluster-e2e.sh|offline'
   'local-env|bash tests/test-local-env.sh|offline'
@@ -63,6 +80,9 @@ STEPS=(
   'supermox-tmpfiles|bash tests/test-supermox-tmpfiles.sh|offline'
   'sync-live|bash tests/test-sync-live.sh|offline'
   'sysvservice|bash tests/test-sysvservice.sh|offline'
+  'check-overrides|bash tests/test-check-overrides.sh|offline'
+  'drift-sync|bash tests/test-drift-sync.sh|offline'
+  'upstream-drift-check|bash tests/test-upstream-drift-check.sh|offline'
   'vm-boot-iso|bash tests/test-vm-boot-iso.sh|offline'
   'vm-build-tooling|bash tests/test-vm-build-tooling.sh|offline'
   'vm-lan-pair|bash tests/test-vm-lan-pair.sh|offline'
@@ -101,6 +121,19 @@ prereq_upstream_pins() { return 0; }
 prereq_no_systemd() { return 0; }
 prereq_python_tests() { return 0; }
 prereq_init_scripts() { return 0; }
+
+# f289: the behavioural init-* steps run each service script offline against fake
+# helpers under build/, so each probe just succeeds (offline, like the other
+# offline probes); the recorded line stays whatever the test really measured.
+prereq_init_cgroups() { return 0; }
+prereq_init_corosync() { return 0; }
+prereq_init_hosts() { return 0; }
+prereq_init_joind() { return 0; }
+prereq_init_networking() { return 0; }
+prereq_init_pve_cluster() { return 0; }
+prereq_init_waydroid() { return 0; }
+prereq_init_wg() { return 0; }
+prereq_init_sync_flags() { return 0; }
 prereq_repo_layout() { return 0; }
 
 # The f250 offline checks need nothing beyond the checkout: each test skips
@@ -108,6 +141,7 @@ prereq_repo_layout() { return 0; }
 # tree, no xorriso, no syncthing, no VM), so the probe succeeds and the
 # recorded line stays whatever the test really measured.
 prereq_android_setup() { return 0; }
+prereq_waydroid_session() { return 0; }
 prereq_apt_repo() { return 0; }
 prereq_arch() { return 0; }
 prereq_branding() { return 0; }
@@ -136,6 +170,11 @@ prereq_supermox_manager() { return 0; }
 prereq_supermox_tmpfiles() { return 0; }
 prereq_sync_live() { return 0; }
 prereq_sysvservice() { return 0; }
+prereq_uninstall_checkout() { return 0; }
+prereq_update_checkout() { return 0; }
+prereq_check_overrides() { return 0; }
+prereq_drift_sync() { return 0; }
+prereq_upstream_drift_check() { return 0; }
 prereq_vm_boot_iso() { return 0; }
 prereq_vm_build_tooling() { return 0; }
 prereq_vm_lan_pair() { return 0; }
