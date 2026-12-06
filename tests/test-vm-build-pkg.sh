@@ -17,6 +17,9 @@ set -euo pipefail
 #       printing foo -> EXACTLY "ERROR: foo exists both as an upstream component
 #       and under packaging/" exit 2 BEFORE any vm-ssh call (zero recorded).
 #   (4) upstream component non-dry-run flow (scratch stubs):
+#       the REAL vm-check-initd.sh wraps the flow: vm-ssh call 1 snapshots the
+#       /etc/init.d modes (save), the remote build script restores them
+#       mid-build, and vm-ssh call 5 re-checks and restores them (check);
 #       apply-patches stub FAILS -> "FAIL: apply-patches.sh" exit 1 and
 #       build/logs/<c>.log exists holding the stub's output;
 #       stub OK but build/patched/<c>/<c> missing -> "ERROR: no patched source
@@ -68,7 +71,7 @@ cd "$(dirname "$0")/.."
 checkout="$PWD"
 
 SCRIPT="scripts/vm-build-pkg.sh"
-MD5_EXPECTED="3467acfcf4a8fea745ba85eab030ef0d"
+MD5_EXPECTED="d63db895d3417ad533cc1c5141714fef"
 
 root="build/test-vm-build-pkg"
 
@@ -96,7 +99,8 @@ cleanup() { rm -rf "$root"; }
 trap cleanup EXIT
 
 # mk_skeleton <name>: a scratch repo layout holding a copy of the script, the
-# REAL local-env.sh, stub scripts/vm-ssh.sh, scripts/fetch-upstream.sh,
+# REAL local-env.sh + vm-check-initd.sh, stub scripts/vm-ssh.sh,
+# scripts/fetch-upstream.sh,
 # scripts/apply-patches.sh (exec bit) and scripts/prune-debs.sh, PATH stubs
 # sshpass+scp in <scratch>/bin, and <scratch>/minbin (bash+dirname+grep only -
 # the sshpass-STRIPPED PATH used by the dry-run ordering pin).
@@ -106,6 +110,9 @@ mk_skeleton() {
   mkdir -p "$s/scripts" "$s/bin" "$s/minbin"
   cp "$SCRIPT" "$s/scripts/vm-build-pkg.sh"
   cp scripts/local-env.sh "$s/scripts/local-env.sh"
+  # the REAL vm-check-initd.sh: self-contained, it drives the stub vm-ssh.sh
+  # above (save snapshots /etc/init.d modes, check restores them).
+  cp scripts/vm-check-initd.sh "$s/scripts/vm-check-initd.sh"
 
   cat >"$s/scripts/vm-ssh.sh" <<'STUB_VMSSH'
 #!/usr/bin/env bash
@@ -374,20 +381,29 @@ widget" "APPLY_PLANT=widget/widget" \
 check_rc 0 "(4c) component flow exit code"
 check_has "OK: built widget; debs in $checkout/$root/comp/build/vm/debs/ and /root/localrepo" "(4c) final OK line"
 vmssh="$checkout/$root/comp/stub-vmssh"
-check_stub_lines "$vmssh" 3 "(4c) three vm-ssh calls: copy, build, find"
+if [ "$(cat "$checkout/$root/comp/vmssh/.n" 2>/dev/null)" != "5" ]; then
+  fail "(4c) vm-ssh call count: $(cat "$checkout/$root/comp/vmssh/.n" 2>/dev/null), expected 5 (initd save, copy, build, find, initd check)"
+else
+  ok "(4c) five vm-ssh calls: initd save, copy, build, find, initd check"
+fi
+check_line_in "(4c) initd save call recorded" "$vmssh" \
+  "call 1 arg=mkdir -p /root/build"
 check_line_in "(4c) copy pipe recorded EXACTLY" "$vmssh" \
-  "call 1 arg=rm -rf /root/build/widget && mkdir -p /root/build/widget && tar -C /root/build/widget -xf -"
-check_line_in "(4c) build call recorded EXACTLY" "$vmssh" "call 2 arg=bash -s"
+  "call 2 arg=rm -rf /root/build/widget && mkdir -p /root/build/widget && tar -C /root/build/widget -xf -"
+check_line_in "(4c) build call recorded EXACTLY" "$vmssh" "call 3 arg=bash -s"
 check_line_in "(4c) find call recorded EXACTLY" "$vmssh" \
-  "call 3 arg=find /root/localrepo -maxdepth 1 -type f -name '*.deb'"
-if [ ! -s "$checkout/$root/comp/vmssh/stdin-1" ]; then
+  "call 4 arg=find /root/localrepo -maxdepth 1 -type f -name '*.deb'"
+check_line_in "(4c) initd check call recorded" "$vmssh" "call 5 arg=bash -s"
+if [ ! -s "$checkout/$root/comp/vmssh/stdin-2" ]; then
   fail "(4c) the copy stdin carried no tar bytes from the planted files"
 else
   ok "(4c) copy stdin carries tar bytes > 0 from the planted source"
 fi
+check_fixed_in "(4c) the initd check script restores the modes snapshot" \
+  "$checkout/$root/comp/vmssh/stdin-5" 'snap=/root/build/initd-modes.txt'
 
-# the remote build script (stub stdin of call 2) carries every contract line.
-bscript="$checkout/$root/comp/vmssh/stdin-2"
+# the remote build script (stub stdin of call 3) carries every contract line.
+bscript="$checkout/$root/comp/vmssh/stdin-3"
 check_line_in "(4c) dirs array built with %q" "$bscript" "dirs=(widget )"
 for want in \
   "export DEBIAN_FRONTEND=noninteractive DEBEMAIL='root@localhost' DEBFULLNAME='SuperMox'" \
@@ -410,7 +426,9 @@ for want in \
   'cd /root/localrepo && dpkg-scanpackages . > Packages' \
   'chmod o+x /root 2>/dev/null || true' \
   'chmod 644 /root/localrepo/*.deb 2>/dev/null || true' \
-  'chmod 644 /root/localrepo/Packages 2>/dev/null || true'; do
+  'chmod 644 /root/localrepo/Packages 2>/dev/null || true' \
+  'if [ -f /root/build/initd-modes.txt ]; then' \
+  'done < /root/build/initd-modes.txt'; do
   check_fixed_in "(4c) remote build script carries [$want]" "$bscript" "$want"
 done
 
@@ -484,8 +502,8 @@ if [ ! -f "$checkout/$root/pkg/build/logs/pkg-pkgc.log" ]; then
   fail "(5c) the packaging log is not named build/logs/pkg-pkgc.log"
 fi
 check_line_in "(5c) packaging copy target recorded EXACTLY" "$checkout/$root/pkg/stub-vmssh" \
-  "call 1 arg=rm -rf /root/build/pkg-pkgc/pkgc && mkdir -p /root/build/pkg-pkgc/pkgc && tar -C /root/build/pkg-pkgc/pkgc -xf -"
-check_fixed_in "(5c) dirs=(pkg-pkgc/pkgc )" "$checkout/$root/pkg/vmssh/stdin-2" \
+  "call 2 arg=rm -rf /root/build/pkg-pkgc/pkgc && mkdir -p /root/build/pkg-pkgc/pkgc && tar -C /root/build/pkg-pkgc/pkgc -xf -"
+check_fixed_in "(5c) dirs=(pkg-pkgc/pkgc )" "$checkout/$root/pkg/vmssh/stdin-3" \
   "dirs=(pkg-pkgc/pkgc )"
 check_line_in "(5c) prune stub saw EXACTLY \$VM_DIR/debs (packaging)" "$checkout/$root/pkg/stub-prune" \
   "$checkout/$root/pkg/build/vm/debs"
@@ -522,7 +540,7 @@ fi
 bash -n "$tb/scripts/vm-build-pkg.sh"
 run_build tamper_b full "FIXED_LIST=widget" "APPLY_PLANT=widget/widget" \
   "FIND_DEBS=/root/localrepo/widget_1.0_amd64.deb" widget
-tb_script="$tb/vmssh/stdin-2"
+tb_script="$tb/vmssh/stdin-3"
 if [ ! -f "$tb_script" ] ||
   { grep -qF -- "if grep -qE '^deb" "$tb_script" && ! grep -qF -- "if ! grep -qE '^deb" "$tb_script"; }; then
   fail "(b) tamper NOT flagged: the recorded remote script never shows the flipped grep: [$(cat "$tb_script" 2>/dev/null)]"
@@ -539,4 +557,4 @@ fi
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "OK: scripts/vm-build-pkg.sh contracts pinned ((1) no component and a bare --dry-run print EXACTLY the usage line exit 2, (2) dry-run runs with sshpass STRIPPED from PATH and prints EXACTLY the 10-line supermox-ve block exit 0 -> the gate at line 152 comes after it, (3) dual name -> EXACTLY 'ERROR: foo exists both as an upstream component and under packaging/' exit 2 before any vm-ssh call, (4) component flow: apply-patches FAIL -> FAIL line + log held the output, missing patched source -> ERROR exit 1, copy pipe recorded EXACTLY 'rm -rf /root/build/<c> && mkdir -p ... && tar -C ... -xf -' with tar bytes > 0, the remote build script carries every contract line (dirs=( ) %q, env/profile gates, hosts+LIBCLANG, build-deps purge, @PERLAPI@, mk-build-deps tool, version-gate rm + missing-deb ERROR, make-deb-else-dpkg-buildpackage, localrepo+scanpackages+chmod), stub find two debs -> stub sshpass/scp EXACTLY twice with -p supermox, -P 2223, all three ssh_opts and root@127.0.0.1:<deb> into \$VM_DIR/debs, prune saw EXACTLY \$VM_DIR/debs, OK line exit 0, (5) build pipe rc 1 -> FAIL: build <c> exit 1 with zero copy-back calls, scp rc 1 -> FAIL: copy debs back exit 1 and prune NEVER called, packaging path stages debian/pkg-a.svc-a.init + usr/local/bin/x.sh at 0755 under build/pkg-stage with log pkg-<c>.log and dirs=(pkg-<c>/<c> )) + tamper (a) ssh_opts and (b) the Makefile grep flip both flagged; script NOT edited (md5 re-checked); offline via scratch layout + stub vm-ssh/fetch-upstream/apply-patches(exec bit)/prune-debs + PATH-stub sshpass/scp, trap-cleaned, no VM/sudo/network/tmp, ZERO systemd"
+echo "OK: scripts/vm-build-pkg.sh contracts pinned ((1) no component and a bare --dry-run print EXACTLY the usage line exit 2, (2) dry-run runs with sshpass STRIPPED from PATH and prints EXACTLY the 10-line supermox-ve block exit 0 -> the gate at line 152 comes after it, (3) dual name -> EXACTLY 'ERROR: foo exists both as an upstream component and under packaging/' exit 2 before any vm-ssh call, (4) component flow: apply-patches FAIL -> FAIL line + log held the output, missing patched source -> ERROR exit 1, five vm-ssh calls (initd save, copy, build, find, initd check), copy pipe recorded EXACTLY 'rm -rf /root/build/<c> && mkdir -p ... && tar -C ... -xf -' with tar bytes > 0, the remote build script carries every contract line (dirs=( ) %q, env/profile gates, hosts+LIBCLANG, build-deps purge, @PERLAPI@, mk-build-deps tool, init.d modes restore, version-gate rm + missing-deb ERROR, make-deb-else-dpkg-buildpackage, localrepo+scanpackages+chmod), stub find two debs -> stub sshpass/scp EXACTLY twice with -p supermox, -P 2223, all three ssh_opts and root@127.0.0.1:<deb> into \$VM_DIR/debs, prune saw EXACTLY \$VM_DIR/debs, OK line exit 0, (5) build pipe rc 1 -> FAIL: build <c> exit 1 with zero copy-back calls, scp rc 1 -> FAIL: copy debs back exit 1 and prune NEVER called, packaging path stages debian/pkg-a.svc-a.init + usr/local/bin/x.sh at 0755 under build/pkg-stage with log pkg-<c>.log and dirs=(pkg-<c>/<c> )) + tamper (a) ssh_opts and (b) the Makefile grep flip both flagged; script NOT edited (md5 re-checked); offline via scratch layout + stub vm-ssh/fetch-upstream/apply-patches(exec bit)/prune-debs + PATH-stub sshpass/scp, trap-cleaned, no VM/sudo/network/tmp, ZERO systemd"

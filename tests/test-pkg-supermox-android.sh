@@ -39,7 +39,7 @@ rules="$pkg/debian/rules"
 control="$pkg/debian/control"
 conf="$pkg/etc/modules-load.d/waydroid.conf"
 md5_rules="ad5293706a5009f82ff3bb43f68f7d1a"
-md5_control="6410e391109a14ce3df6a51193e1f853"
+md5_control="9c01f54314e926c665a138686d1ab2fd"
 md5_conf="d08c528e31b80f220b31f4d1c0ef8165"
 root="build/test-pkg-supermox-android"
 

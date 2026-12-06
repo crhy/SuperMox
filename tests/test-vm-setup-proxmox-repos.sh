@@ -6,30 +6,33 @@ set -euo pipefail
 # prints 0: this script has no test on any ref, so this is a fresh contract
 # test, not a re-guard. It pins the contracts read from the script source
 # (scripts/vm-setup-proxmox-repos.sh is NOT edited; its md5
-# 2445c53690eb7b447f99ff9fc033d8d9 is re-checked at the end):
+# 5c5eafb3300adf489402fc151ba89c15 is re-checked at the end):
 #   (A) missing sshpass -> "ERROR: sshpass is not installed" exit 1, fires
 #       BEFORE the ssh wait loop (the stub is never reached);
 #   (B) missing pin_file (packaging/supermox-ve/etc/apt/preferences.d/
 #       supermox-origins) -> "ERROR: missing <pin_file>: the build VM needs
 #       the SuperMox origin pins" exit 1; the wait ran but no pin push, no
-#       version-pins cat and no remote setup ran;
+#       version-pins removal and no remote setup ran;
 #   (C) the payloads: the script reaches the VM only through remote() =
 #       scripts/vm-ssh.sh, so a stub vm-ssh RECORDS every payload instead of
 #       touching a real /etc: the supermox-origins stdin is byte-identical to
-#       the shipped conffile, the supermox-vm-version-pins payload holds the
-#       1.6.7 version hold, and the captured remote setup (the lines 29-76
-#       heredoc, also left at build/vm-setup-proxmox-repos.remote.sh) carries
+#       the shipped conffile, the script REMOVES any leftover
+#       /etc/apt/preferences.d/supermox-vm-version-pins (SuperMox ships no
+#       version holds - docs/notes/supermox-track-current-proxmox.md), and the
+#       captured remote setup (the lines 29-76 heredoc, also left at
+#       build/vm-setup-proxmox-repos.remote.sh) carries
 #       the proxmox.list signed-by pve + devel trixie lines, the pve.list rm,
 #       the supermox-rust-excalibur stanzas (Pin-Priority 50 / 990 / 995,
 #       Pin: release n=excalibur, Pin: origin download.proxmox.com) and the
 #       excalibur-rust.list; the remote commands run in contract order;
-#   (D) the PASS/FAIL block (lines 115-149) driven by canned stub answers:
+#   (D) the PASS/FAIL block (lines 106-147) driven by canned stub answers:
 #       all-good -> four PASS pairs + success banner, exit 1 on any FAIL;
 #       flip ONE at a time: systemd candidate not (none); pve-qemu-kvm/lxc-pve
 #       apt-get -s fails; librust-proxmox-log-dev apt-get -s fails;
-#       libpve-network-perl candidate 1.6.8 (api-perl stays 1.6.7-PASS); the
-#       remote setup script itself fails -> "FAIL: apt repository setup" exit
-#       1 before any probe line; a failing systemd probe (remote error) is
+#       libpve-network-perl candidate older than 1.6.11 (api-perl stays
+#       >= 1.6.11 PASS); the remote
+#       setup script itself fails -> "FAIL: apt repository setup" exit 1
+#       before any probe line; a failing systemd probe (remote error) is
 #       caught by `|| true`, reported as FAIL and the aggregate still runs.
 #
 # Rule 14: bounded and OFFLINE. The script computes repo_root from
@@ -48,15 +51,15 @@ set -euo pipefail
 # COPIES (scripts/vm-setup-proxmox-repos.sh is never edited, md5 re-checked):
 # (a) dropping the systemd probe's `|| true` makes a failing remote probe
 #     abort the run BEFORE the aggregate (no later PASS line, exit 7);
-# (b) dropping the 1.6.7 prefix in the version-pin grep (any Candidate
-#     matches) wrongly PASSes a non-held 1.6.8 candidate and exits 0.
+# (b) dropping the dpkg --compare-versions >= 1.6.11 check (any non-empty
+#     Candidate matches) wrongly PASSes an older candidate and exits 0.
 
 cd "$(dirname "$0")/.."
 checkout="$PWD"
 
 SCRIPT="scripts/vm-setup-proxmox-repos.sh"
 PINFILE="packaging/supermox-ve/etc/apt/preferences.d/supermox-origins"
-MD5_EXPECTED="2445c53690eb7b447f99ff9fc033d8d9"
+MD5_EXPECTED="5c5eafb3300adf489402fc151ba89c15"
 
 root="build/test-vm-setup-proxmox-repos"
 
@@ -111,13 +114,17 @@ case "$cmd" in
     cat >"$STUB_DIR/payload-supermox-origins"
     exit 0
     ;;
-  "cat > /etc/apt/preferences.d/supermox-vm-version-pins")
-    cat >"$STUB_DIR/payload-vm-version-pins"
+  "rm -f /etc/apt/preferences.d/supermox-vm-version-pins")
     exit 0
     ;;
   "bash -s")
     cat >"$STUB_DIR/payload-remote-setup"
     exit "${STUB_SETUP_RC:-0}"
+    ;;
+  dpkg\ --compare-versions\ *)
+    # The real dpkg answers, so the fake behaves exactly like the VM's.
+    eval "$cmd"
+    exit $?
     ;;
   "apt-cache policy systemd")
     if [ -n "${STUB_SYSTEMD_PROBE_RC:-}" ]; then
@@ -127,11 +134,11 @@ case "$cmd" in
     exit 0
     ;;
   "apt-cache policy libpve-network-perl")
-    printf 'libpve-network-perl:\n  Installed: none\n  Candidate: %s\n' "${STUB_NETWORK_PERL_CANDIDATE:-1.6.7-1}"
+    printf 'libpve-network-perl:\n  Installed: none\n  Candidate: %s\n' "${STUB_NETWORK_PERL_CANDIDATE:-1.6.15-1}"
     exit 0
     ;;
   "apt-cache policy libpve-network-api-perl")
-    printf 'libpve-network-api-perl:\n  Installed: none\n  Candidate: %s\n' "${STUB_NETWORK_API_CANDIDATE:-1.6.7-1}"
+    printf 'libpve-network-api-perl:\n  Installed: none\n  Candidate: %s\n' "${STUB_NETWORK_API_CANDIDATE:-1.6.15-1}"
     exit 0
     ;;
   "apt-get -s install pve-qemu-kvm lxc-pve")
@@ -237,8 +244,8 @@ check_rc 0 "(C) all-good exit code"
 check_has "PASS: apt-cache policy systemd candidate is (none)" "(C) systemd blocked PASS"
 check_has "PASS: apt-get -s install pve-qemu-kvm lxc-pve" "(C) pve-qemu-kvm/lxc-pve PASS"
 check_has "PASS: apt-get -s install librust-proxmox-log-dev" "(C) librust-proxmox-log-dev PASS"
-check_has "PASS: apt-cache policy libpve-network-perl candidate is the pinned-era 1.6.7" "(C) libpve-network-perl 1.6.7 PASS"
-check_has "PASS: apt-cache policy libpve-network-api-perl candidate is the pinned-era 1.6.7" "(C) libpve-network-api-perl 1.6.7 PASS"
+check_has "PASS: apt-cache policy libpve-network-perl candidate 1.6.15-1 is new enough (>= 1.6.11)" "(C) libpve-network-perl >= 1.6.11 PASS"
+check_has "PASS: apt-cache policy libpve-network-api-perl candidate 1.6.15-1 is new enough (>= 1.6.11)" "(C) libpve-network-api-perl >= 1.6.11 PASS"
 check_has "Proxmox repos configured (pve + devel trixie); Devuan/local win, systemd blocked." "(C) success banner"
 check_not_has "FAIL:" "(C) all-good prints no FAIL"
 
@@ -250,14 +257,11 @@ if [ "$pin_md5" = "$push_md5" ]; then
 else
   fail "(C) supermox-origins payload drifted from $PINFILE"
 fi
-for want in "Package: libpve-network-*" "Pin: version 1.6.7*" "Pin-Priority: 990"; do
-  if grep -qF -- "$want" "$stubc/payload-vm-version-pins"; then
-    :
-  else
-    fail "(C) supermox-vm-version-pins payload misses: $want"
-  fi
-done
-ok "(C) supermox-vm-version-pins payload holds the 1.6.7 version hold"
+if [ -e "$stubc/payload-vm-version-pins" ]; then
+  fail "(C) the script still pushes a version-pins payload (SuperMox ships no version holds)"
+else
+  ok "(C) no version-pins payload is pushed (no version holds shipped)"
+fi
 for want in \
   "KEY_URL='https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg'" \
   "KEY_PATH='/usr/share/keyrings/proxmox-archive-keyring.gpg'" \
@@ -288,7 +292,7 @@ fi
 logc="$stubc/remote.log"
 n_true=$(line_of "$logc" "=== true")
 n_origins=$(line_of "$logc" "=== install -m 0644 /dev/stdin /etc/apt/preferences.d/supermox-origins")
-n_verpins=$(line_of "$logc" "=== cat > /etc/apt/preferences.d/supermox-vm-version-pins")
+n_verpins=$(line_of "$logc" "=== rm -f /etc/apt/preferences.d/supermox-vm-version-pins")
 n_setup=$(line_of "$logc" "=== bash -s")
 n_pol=$(line_of "$logc" "=== apt-cache policy systemd")
 n_qemu=$(line_of "$logc" "=== apt-get -s install pve-qemu-kvm lxc-pve")
@@ -303,7 +307,7 @@ if [ -n "$n_true" ] && [ "$n_true" -eq 1 ] &&
   [ "$n_verpins" -lt "$n_setup" ] && [ "$n_setup" -lt "$n_pol" ] &&
   [ "$n_pol" -lt "$n_qemu" ] && [ "$n_qemu" -lt "$n_rust" ] &&
   [ "$n_rust" -lt "$n_perl" ] && [ "$n_perl" -lt "$n_api" ]; then
-  ok "(C) remote commands run in contract order (wait, pins, setup, four probes)"
+  ok "(C) remote commands run in contract order (wait, origins pin, version-pins rm, setup, four probes)"
 else
   fail "(C) remote command order wrong: $logc"
 fi
@@ -315,7 +319,7 @@ run_case d "STUB_SYSTEMD_CANDIDATE=257.13-1~deb13u1"
 check_rc 1 "(D1) systemd candidate not (none) exit code"
 check_has "FAIL: apt-cache policy systemd candidate is not (none)" "(D1) systemd FAIL line"
 check_has "PASS: apt-get -s install pve-qemu-kvm lxc-pve" "(D1) other probes keep PASSing"
-check_has "PASS: apt-cache policy libpve-network-perl candidate is the pinned-era 1.6.7" "(D1) 1.6.7 PASS survives"
+check_has "PASS: apt-cache policy libpve-network-perl candidate 1.6.15-1 is new enough (>= 1.6.11)" "(D1) network-perl >= 1.6.11 PASS survives"
 check_not_has "PASS: apt-cache policy systemd candidate is (none)" "(D1) no systemd PASS line"
 check_not_has "Proxmox repos configured" "(D1) aggregate FAIL prints no success banner"
 
@@ -335,9 +339,9 @@ check_has "PASS: apt-get -s install pve-qemu-kvm lxc-pve" "(D3) pve-qemu-kvm PAS
 mk_skeleton g
 run_case g "STUB_SYSTEMD_CANDIDATE=(none)" "STUB_NETWORK_PERL_CANDIDATE=1.6.8-1"
 check_rc 1 "(D4) libpve-network-perl candidate 1.6.8 exit code"
-check_has "FAIL: apt-cache policy libpve-network-perl candidate is not 1.6.7*" "(D4) libpve-network-perl FAIL line"
-check_has "PASS: apt-cache policy libpve-network-api-perl candidate is the pinned-era 1.6.7" "(D4) api-perl 1.6.7 PASS survives"
-check_not_has "PASS: apt-cache policy libpve-network-perl" "(D4) no PASS line for the non-held candidate"
+check_has "FAIL: apt-cache policy libpve-network-perl candidate (1.6.8-1) is older than 1.6.11" "(D4) libpve-network-perl FAIL line"
+check_has "PASS: apt-cache policy libpve-network-api-perl candidate 1.6.15-1 is new enough (>= 1.6.11)" "(D4) api-perl 1.6.15 PASS survives"
+check_not_has "PASS: apt-cache policy libpve-network-perl" "(D4) no PASS line for the older candidate"
 
 mk_skeleton h
 run_case h "STUB_SETUP_RC=1"
@@ -373,21 +377,25 @@ else
   fail "(a) tamper NOT flagged: rc=$rc; output: $out"
 fi
 
-# Tamper (b): drop the 1.6.7 prefix in the version-pin grep (any Candidate
-# matches) -> a non-held 1.6.8 candidate is wrongly PASSed.
+# Tamper (b): drop the dpkg --compare-versions >= 1.6.11 check (any non-empty
+# Candidate matches) -> an older 1.6.8-1 candidate is wrongly PASSed.
 tb="$checkout/$root/tamper_b"
 mk_skeleton tamper_b
-sed -i 's|Candidate:\[\[:space:\]\]\*1\\.6\\.7|Candidate:[[:space:]]*[^ ]|' "$tb/scripts/vm-setup-proxmox-repos.sh"
-if grep -qF -- 'Candidate:[[:space:]]*1\.6\.7' "$tb/scripts/vm-setup-proxmox-repos.sh" ||
-  [ "$(grep -cF -- 'Candidate:[[:space:]]*[^ ]' "$tb/scripts/vm-setup-proxmox-repos.sh")" -ne 1 ]; then
-  fail "(b) tamper did not replace exactly the 1.6.7 candidate grep"
+sed -i -e '/remote "dpkg --compare-versions/d' \
+  -e 's/!= "(none)" \] && \\$/!= "(none)" ]; then/' "$tb/scripts/vm-setup-proxmox-repos.sh"
+if grep -qF -- 'dpkg --compare-versions' "$tb/scripts/vm-setup-proxmox-repos.sh"; then
+  fail "(b) tamper left a dpkg --compare-versions clause"
+fi
+if ! grep -qF -- '[ "$cand" != "(none)" ]; then' "$tb/scripts/vm-setup-proxmox-repos.sh"; then
+  fail "(b) tamper did not close the if condition with '; then'"
 fi
 bash -n "$tb/scripts/vm-setup-proxmox-repos.sh"
 run_case tamper_b "STUB_SYSTEMD_CANDIDATE=(none)" "STUB_NETWORK_PERL_CANDIDATE=1.6.8-1" "STUB_NETWORK_API_CANDIDATE=1.6.8-1"
 if [ "$rc" -eq 0 ] &&
-  printf '%s\n' "$out" | grep -qF -- "PASS: apt-cache policy libpve-network-perl candidate is the pinned-era 1.6.7" &&
+  printf '%s\n' "$out" | grep -qF -- "PASS: apt-cache policy libpve-network-perl candidate 1.6.8-1 is new enough (>= 1.6.11)" &&
+  printf '%s\n' "$out" | grep -qF -- "PASS: apt-cache policy libpve-network-api-perl candidate 1.6.8-1 is new enough (>= 1.6.11)" &&
   printf '%s\n' "$out" | grep -qF -- "Proxmox repos configured"; then
-  echo "TAMPER FLAGGED (b): without the 1.6.7 prefix grep a non-held 1.6.8 candidate is wrongly PASSed and the run exits 0 with the success banner"
+  echo "TAMPER FLAGGED (b): without the dpkg --compare-versions >= 1.6.11 check an older 1.6.8-1 candidate is wrongly PASSed and the run exits 0 with the success banner"
 else
   fail "(b) tamper NOT flagged: rc=$rc; output: $out"
 fi
@@ -401,4 +409,4 @@ fi
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "OK: scripts/vm-setup-proxmox-repos.sh contracts pinned (A missing-sshpass exit before the wait, B missing pin_file exit, C captured proxmox.list signed-by + excalibur-rust + 50/990/995 rust pins + 1.6.7 hold payloads + command order, D all-good PASS/banner + one-flip-at-a-time FAIL + exit 1) + tamper (a)/(b) flagged; offline via scratch layout + stub vm-ssh recording payloads with canned apt answers, trap-cleaned, no VM/KVM/sudo/network/tmp"
+echo "OK: scripts/vm-setup-proxmox-repos.sh contracts pinned (A missing-sshpass exit before the wait, B missing pin_file exit, C captured proxmox.list signed-by + excalibur-rust + 50/990/995 rust pins, version-pins leftover removed + command order, D all-good PASS/banner + one-flip-at-a-time FAIL + exit 1) + tamper (a)/(b) flagged; offline via scratch layout + stub vm-ssh recording payloads with canned apt answers, trap-cleaned, no VM/KVM/sudo/network/tmp"
