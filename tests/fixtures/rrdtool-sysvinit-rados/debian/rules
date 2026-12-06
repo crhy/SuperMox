@@ -1,0 +1,19 @@
+	 --disable-python \
+	 --disable-ruby \
+	 --with-tcllib=/usr/lib/$(DEB_HOST_MULTIARCH)/tcl$(TCL_VERS) \
+	 --with-systemdsystemunitdir=/usr/lib/systemd/system \
+	 RRDDOCDIR=/usr/share/doc/rrdtool
+	dh_auto_configure --buildsystem=lua
+	dh_auto_configure --sourcedirectory=bindings/perl-shared
+
+override_dh_installdocs:
+	dh_installdocs -A CONTRIBUTORS NEWS
+
+override_dh_installsystemd:
+	dh_installsystemd -prrdcached --restart-after-upgrade rrdcached.socket
+	dh_installsystemd -prrdcached --no-enable --no-start rrdcached.service
+
+override_dh_missing:
+	dh_missing -X.la -X.txt -X.pod
+
+override_dh_strip:

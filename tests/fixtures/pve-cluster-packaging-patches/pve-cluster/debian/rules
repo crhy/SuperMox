@@ -1,0 +1,13 @@
+
+
+
+
+
+
+%:
+	dh $@
+
+override_dh_installinit:
+
+override_dh_missing:
+	dh_missing --fail-missing

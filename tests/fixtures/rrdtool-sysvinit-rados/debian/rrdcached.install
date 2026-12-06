@@ -1,0 +1,6 @@
+usr/bin/rrdcached
+usr/share/doc/rrdtool/html/rrdcached.html usr/share/doc/rrdcached/html/
+usr/share/man/man1/rrdcached.1
+usr/share/rrdtool/examples/rrdcached/* usr/share/doc/rrdcached/examples/
+usr/lib/systemd/system/rrdcached.service
+usr/lib/systemd/system/rrdcached.socket

@@ -1,0 +1,9 @@
+dhclient usr/sbin
+
+debian/dhclient.conf etc/dhcp
+
+debian/debug etc/dhcp
+debian/resolved-enter etc/dhcp/dhclient-enter-hooks.d/
+debian/resolved etc/dhcp/dhclient-exit-hooks.d/
+
+debian/apparmor/usr.sbin.dhclient etc/apparmor.d

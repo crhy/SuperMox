@@ -1,0 +1,9 @@
+LEASE_PATH=/var/lib/dhcp
+DHCLIENT_SCRIPT=/usr/sbin/dhclient-script
+
+CFLAGS+=-Wall
+CFLAGS+=-DCALL_SCRIPT_ON_ONETRY_FAIL
+CFLAGS+=$(shell dpkg-buildflags --get CFLAGS)
+override_dh_installinit:
+	dh_installinit -Nisc-dhcp-server
+	dh_installinit -pisc-dhcp-server --error-handler=true
