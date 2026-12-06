@@ -46,7 +46,8 @@ anything SuperMox ships.
   packages; `scripts/build-apt-repo.sh` publishes the suite with the same key.
 - **Packages**: `supermox-ve` (meta-package; it carries the join daemon
   `/usr/sbin/supermox-joind` and the `supermox-join` command — there is no
-  `supermox-joind` package), `supermox-tmpfiles`, `supermox-manager` (the desktop
+  `supermox-joind` package), `supermox-tmpfiles`, `supermox-dhcp-client` (the
+  standalone `/usr/sbin/dhclient` adapter), `supermox-manager` (the desktop
   client), our own `rrdcached` and `isc-dhcp-client` forks (see
   [pc-edition.md](pc-edition.md)), and the rebuilt PVE packages.
 
