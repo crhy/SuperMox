@@ -8,7 +8,7 @@
 # indented continuation records. This test COMPLEMENTS (does not copy) it. Fresh
 # gap closed here:
 #   * stanza well-formedness of BOTH files (the stanzas()/check_pin parser),
-#   * every priority stanza in supermox-origins (local 999 > SuperMox 990,
+#   * every priority stanza in supermox-origins (local 999, SuperMox > 1000,
 #     Proxmox 100, swtpm 600, the -1 Proxmox + Devuan blocks) and the absence
 #     of any version hold (docs/notes/supermox-track-current-proxmox.md),
 #   * the EXACT six-name list in supermox-no-systemd, each a real package name,
@@ -82,9 +82,17 @@ check_origins() {
     printf 'FAIL missing local-origin block: Package: * / Pin: origin "" / Pin-Priority: 999\n'
     bad=1
   fi
-  # The hosted SuperMox suite wins over Proxmox's dependency repo at 990.
-  if ! has 'release o=SuperMox' 990 '*'; then
-    printf 'FAIL missing SuperMox-suite block: Package: * / Pin: release o=SuperMox / Pin-Priority: 990\n'
+  # The hosted SuperMox suite must be pinned ABOVE 1000. apt_preferences(5)
+  # reads 990 as "install even if it does not come from the target release,
+  # unless the installed version is more recent" and only 1000 or more as
+  # unconditional, so 990 leaves an escape hatch and the node can end up on
+  # another repository's build of a package SuperMox also rebuilds.
+  big="$(printf '%s\n' "$s" | awk -F'\t' '$1 == "*" && $2 == "release o=SuperMox" { print $3 }')"
+  if [ -z "$big" ]; then
+    printf 'FAIL missing SuperMox-suite block: Package: * / Pin: release o=SuperMox\n'
+    bad=1
+  elif ! printf '%s\n' "$big" | grep -qE '^[0-9]+$' || [ "$big" -le 1000 ]; then
+    printf 'FAIL SuperMox-suite Pin-Priority is %s, want a number > 1000\n' "$big"
     bad=1
   fi
   # Proxmox repo is a dependency source, not a distribution: Package: * at 100.
@@ -285,6 +293,20 @@ else
   printf 'OK: check_origins rejects a pin file carrying a Pin: version hold\n'
 fi
 
+#    (d) the SuperMox-suite priority dropped back to 990 -> the >1000 guard FAILS.
+cp "$origins" "$root/d-origins"
+sed -i 's/^Pin-Priority: 1001$/Pin-Priority: 990/' "$root/d-origins"
+if grep -q '^Pin-Priority: 1001$' "$root/d-origins"; then
+  printf 'FAIL tamper d-origins did not lower the SuperMox-suite priority\n'
+  fail=1
+fi
+if check_origins "$root/d-origins" >/dev/null 2>&1; then
+  printf 'FAIL check_origins accepted Pin-Priority: 990 for the SuperMox suite (990 still yields to a more recent installed version)\n'
+  fail=1
+else
+  printf 'OK: check_origins rejects a SuperMox-suite priority of 990 (must be > 1000)\n'
+fi
+
 # 5) the shipped targets were never touched by any tamper.
 if [ "$(md5sum "$origins" | cut -d' ' -f1)" != "$md5_origins" ]; then
   printf 'FAIL supermox-origins was modified (md5 changed)\n'
@@ -299,4 +321,4 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 
-echo "OK: both apt pin conffiles are well-formed: supermox-origins keeps local 999 > SuperMox 990 > Proxmox 100, swtpm 600, every rebuilt package refused from the Proxmox origin at -1, the Devuan forks at -1, and no version hold (docs/notes/supermox-track-current-proxmox.md); supermox-no-systemd names exactly the six systemd packages (packages only); apt parses both; conffiles/debian/rules/build-iso.sh keep them as one source and no scripts/ file re-types the stanzas"
+echo "OK: both apt pin conffiles are well-formed: supermox-origins keeps local 999, the SuperMox suite above 1000 (the only band apt_preferences(5) reads unconditionally), Proxmox 100, swtpm 600, every rebuilt package refused from the Proxmox origin at -1, the Devuan forks at -1, and no version hold (docs/notes/supermox-track-current-proxmox.md); supermox-no-systemd names exactly the six systemd packages (packages only); apt parses both; conffiles/debian/rules/build-iso.sh keep them as one source and no scripts/ file re-types the stanzas"

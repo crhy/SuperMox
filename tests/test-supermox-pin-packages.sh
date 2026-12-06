@@ -2,9 +2,10 @@
 # Output-contract guard for scripts/supermox-pin-packages.sh (task f373).
 #
 # scripts/supermox-pin-packages.sh prints the binary package names SuperMox
-# builds itself: every Package: line in every */debian/control under the
-# patched upstream tree (default build/patched; proxmox-perl-rs ships three
-# debian/ dirs, one per Rust/Perl sub-package). It find-prunes .git, sorts the
+# builds itself: every Package: line in every */debian/control AND
+# */debian/control.in under the patched upstream tree (default build/patched;
+# proxmox-perl-rs ships three debian/ dirs, one per Rust/Perl sub-package;
+# librados2-perl ships only a control.in template). It find-prunes .git, sorts the
 # NUL file list (LC ALL=C sort -z), pulls the name with
 # xargs -0 -r awk '/^Package: /{print $2}', then LC_ALL=C sort -u -- one name
 # per line, sorted and deduplicated. That list is the source of truth for the
@@ -22,7 +23,9 @@
 #   * stdout contract: sorted, deduplicated, one package name per line -- a
 #     package name that appears in TWO control files collapses to ONE line, a
 #     Package: line with MULTIPLE spaces after the colon still yields the name
-#     via awk $2, and a control file under a .git/ path is PRUNED (find's
+#     via awk $2, a debian/control.in template contributes its package too
+#     (librados2-perl has no generated debian/control in the tree), and a
+#     control file under a .git/ path is PRUNED (find's
 #     -name .git -prune) so its package never leaks into the pin;
 #   * error contract: a missing patched dir exits 2 and prints the
 #     "ERROR: patched tree not found:" line on stderr;
@@ -72,11 +75,13 @@ pin() { # $1 = script to run, $2 = patched-dir arg (empty string = no arg)
 #        (dedup -> exactly ONE line);
 #      pkg-c/debian/control has a Package: line with MULTIPLE spaces after the
 #        colon (awk $2 must still yield supermox-multi);
+#      pkg-d/debian/control.in is a TEMPLATE with no generated debian/control
+#        (librados2-perl's shape) and MUST still contribute supermox-template;
 #      pkg-a/.git/debian/control declares supermox-pruned and MUST be pruned.
 # ---------------------------------------------------------------------------
 fixture="$(mktemp -d)"
 mkdir -p "$fixture/pkg-a/debian" "$fixture/pkg-b/debian" "$fixture/pkg-c/debian" \
-         "$fixture/pkg-a/.git/debian"
+         "$fixture/pkg-d/debian" "$fixture/pkg-a/.git/debian"
 
 cat > "$fixture/pkg-a/debian/control" <<'EOF'
 Source: supermox-alpha-src
@@ -100,6 +105,15 @@ Architecture: any
 Description: multiple-space Package line
 EOF
 
+# a control.in template (librados2-perl ships only this): the script must read
+# the template's Package: line even though no debian/control was generated
+cat > "$fixture/pkg-d/debian/control.in" <<'EOF'
+Source: supermox-delta-src
+Package: supermox-template
+Architecture: any
+Description: template-only package
+EOF
+
 # inside a .git path -> find -name .git -prune must skip it entirely
 cat > "$fixture/pkg-a/.git/debian/control" <<'EOF'
 Source: never-built
@@ -108,7 +122,7 @@ Architecture: any
 Description: must be pruned by find
 EOF
 
-expected="$(printf 'supermox-multi\nsupermox-shared\n')"
+expected="$(printf 'supermox-multi\nsupermox-shared\nsupermox-template\n')"
 
 pin "$script" "$fixture"
 if [ "$PIN_RC" -ne 0 ]; then
@@ -122,8 +136,9 @@ if [ "$PIN_OUT" != "$expected" ]; then
   printf '  got:\n';  printf '%s\n' "$PIN_OUT"   | sed 's/^/    /'
   fail=1
 fi
-# The shared name must appear EXACTLY once (dedup), and supermox-multi
-# (multiple-space line) exactly once; supermox-pruned must be absent.
+# The shared name must appear EXACTLY once (dedup), supermox-multi
+# (multiple-space line) and supermox-template (control.in-only) exactly once;
+# supermox-pruned must be absent.
 shared_n="$(printf '%s\n' "$PIN_OUT" | grep -c '^supermox-shared$' || true)"
 if [ "$shared_n" -ne 1 ]; then
   echo "FAIL: supermox-shared appears $shared_n times, want 1 (dedup)"
@@ -132,6 +147,11 @@ fi
 multi_n="$(printf '%s\n' "$PIN_OUT" | grep -c '^supermox-multi$' || true)"
 if [ "$multi_n" -ne 1 ]; then
   echo "FAIL: supermox-multi appears $multi_n times, want 1 (awk \$2 on multiple spaces)"
+  fail=1
+fi
+template_n="$(printf '%s\n' "$PIN_OUT" | grep -c '^supermox-template$' || true)"
+if [ "$template_n" -ne 1 ]; then
+  echo "FAIL: supermox-template appears $template_n times, want 1 (debian/control.in not scanned)"
   fail=1
 fi
 if printf '%s\n' "$PIN_OUT" | grep -q '^supermox-pruned$'; then
@@ -234,4 +254,4 @@ rm -rf "$fixture" "$fakeroot"
 if [ "$fail" -ne 0 ]; then
   exit 1
 fi
-echo "OK: scripts/supermox-pin-packages.sh prints a sorted, deduplicated package list (a shared name in two control files collapses to one line, a multiple-space Package: line still yields its name via awk \$2, a .git-path control file is pruned), exits 2 with the ERROR line on a missing patched dir, is bash -n clean, and no-args with no build/patched exits 2 rather than emitting an empty list"
+echo "OK: scripts/supermox-pin-packages.sh prints a sorted, deduplicated package list (a shared name in two control files collapses to one line, a multiple-space Package: line still yields its name via awk \$2, a debian/control.in template contributes its package, a .git-path control file is pruned), exits 2 with the ERROR line on a missing patched dir, is bash -n clean, and no-args with no build/patched exits 2 rather than emitting an empty list"
