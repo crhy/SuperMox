@@ -2,9 +2,9 @@
 # Offline check for patches/qemu-server/0004-bound-cpu-flag-probe.patch (#12).
 #
 # The fixture is the verbatim excerpt of the pinned qemu-server source:
-# src/PVE/QemuServer.pm lines 2989-3062, i.e. the doc comment above
+# src/PVE/QemuServer.pm lines 2983-3056, i.e. the doc comment above
 # query_supported_cpu_flags through the end of the query_supported_run_qemu
-# closure. It starts at 2989 rather than at the first changed line because the
+# closure. It starts at 2983 rather than at the first changed line because the
 # patch carries three lines of context, so 0004 must apply to it with --fuzz=0.
 set -euo pipefail
 
@@ -120,8 +120,8 @@ echo "OK: 0004 applies to the pinned fixture and bounds the probe (timeout, noer
 # --- against the real pinned source, when it is checked out -------------------
 co="upstream/pxvirt/packages/qemu-server/qemu-server"
 if [ -d "$co" ]; then
-  if ! diff -u <(sed -n '2989,3062p' "$co/src/PVE/QemuServer.pm") "$fixture" > "$root/fixture.diff"; then
-    echo "FAIL: fixture no longer matches the pinned qemu-server source (lines 2989-3062)"
+  if ! diff -u <(sed -n '2983,3056p' "$co/src/PVE/QemuServer.pm") "$fixture" > "$root/fixture.diff"; then
+    echo "FAIL: fixture no longer matches the pinned qemu-server source (lines 2983-3056)"
     cat "$root/fixture.diff"
     exit 1
   fi

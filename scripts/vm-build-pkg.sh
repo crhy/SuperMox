@@ -205,6 +205,10 @@ if [ "$is_packaging" -eq 1 ]; then
   fi
 fi
 
+# Snapshot the VM's init scripts first: mk-build-deps below installs build
+# dependencies from Proxmox's repositories, which is what broke them once.
+bash "$repo_root/scripts/vm-check-initd.sh" save
+
 if ! {
   printf '\n=== copy source to VM ===\n'
   tar -C "$src_local" -cf - . |
@@ -238,6 +242,18 @@ for d in "${dirs[@]}"; do
     sed -e "s|@PERLAPI@|perlapi-$(perl -MConfig -e 'print $Config{debian_abi}//$Config{version};')|g" debian/control.in > debian/control
   fi
   mk-build-deps --build-profiles=nocheck --install --remove --tool 'apt-get -y --no-install-recommends' debian/control
+  # A build-dependency install must never leave an /etc/init.d script non-executable
+  # (smx04 2026-11-28: 18 scripts went 0644 and the VM stopped booting): restore every
+  # mode the snapshot recorded and warn about scripts apt removed.
+  if [ -f /root/build/initd-modes.txt ]; then
+    while read -r imode ipath; do
+      if [ ! -f "$ipath" ]; then echo "WARN: build deps removed $ipath"; continue; fi
+      inow="$(stat -c "%a" "$ipath")"
+      [ "$inow" = "$imode" ] && continue
+      chmod "$imode" "$ipath"
+      echo "FIXED: $ipath mode $inow -> $imode"
+    done < /root/build/initd-modes.txt
+  fi
   # "make deb" can fail after the debs are built (lintian) or before (compile);
   # a failed build must not pass on debs an earlier component left in the parent
   # dir, so gate on a deb carrying this tree's version, which is removed first.
@@ -271,6 +287,14 @@ fi
 if ! copy_debs_back; then
   printf 'FAIL: copy debs back for %s\n' "$component" >&2
   tail -n 30 "$log" >&2
+  exit 1
+fi
+
+# Second guard after the debs are in the repo: apt-get update ran on it, and a
+# script that vanished entirely cannot be restored by mode alone.
+if ! bash "$repo_root/scripts/vm-check-initd.sh" check; then
+  printf 'FAIL: %s: an /etc/init.d script was lost during the build\n' "$component" >&2
+  tail -n 10 "$log" >&2
   exit 1
 fi
 

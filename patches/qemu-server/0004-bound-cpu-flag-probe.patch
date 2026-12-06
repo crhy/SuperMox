@@ -1,7 +1,7 @@
 diff -ruN orig/src/PVE/QemuServer.pm new/src/PVE/QemuServer.pm
---- a/src/PVE/QemuServer.pm	2026-11-16 16:47:44.787837371 -0800
-+++ b/src/PVE/QemuServer.pm	2026-11-16 16:49:03.487003802 -0800
-@@ -2989,6 +2989,12 @@
+--- a/src/PVE/QemuServer.pm	2026-11-28 04:14:25.706775031 -0800
++++ b/src/PVE/QemuServer.pm	2026-11-28 04:14:25.739072066 -0800
+@@ -2983,6 +2983,12 @@
  # Returns: { kvm => [ flagX, flagY, ... ], tcg => [ flag1, flag2, ... ] }
  # since kvm and tcg machines support different flags
  #
@@ -14,7 +14,7 @@ diff -ruN orig/src/PVE/QemuServer.pm new/src/PVE/QemuServer.pm
  sub query_supported_cpu_flags {
      my ($arch) = @_;
  
-@@ -3031,19 +3037,75 @@
+@@ -3025,19 +3031,75 @@
          }
  
          my $rc = run_command($cmd, noerr => 1, quiet => 0);
@@ -93,7 +93,7 @@ diff -ruN orig/src/PVE/QemuServer.pm new/src/PVE/QemuServer.pm
              my $props = $cmd_result->{model}->{props};
              foreach my $prop (keys %$props) {
                  next if $props->{$prop} ne JSON::true;
-@@ -3054,7 +3116,10 @@
+@@ -3048,7 +3110,10 @@
          };
          my $err = $@;
  

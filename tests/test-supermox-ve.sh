@@ -136,12 +136,19 @@ if [ -f "$origins_pin" ]; then
       }
       print pkg "|" pin "|" prio
     }' "$origins_pin")"
-  for want in '*|origin ""|999' '*|release o=SuperMox|990' '*|origin download.proxmox.com|100' 'swtpm swtpm-libs swtpm-tools|origin download.proxmox.com|600' 'libpve-network-*|version 1.6.7*|990'; do
+  for want in '*|origin ""|999' '*|release o=SuperMox|990' '*|origin download.proxmox.com|100' 'swtpm swtpm-libs swtpm-tools|origin download.proxmox.com|600'; do
     if ! printf '%s\n' "$records" | grep -qF "$want"; then
       echo "FAIL: $origins_pin has no record matching $want"
       fail=1
     fi
   done
+  # No version holds (docs/notes/supermox-track-current-proxmox.md): a version pin
+  # silently blocks whatever the pinned tree needs next month, as the libpve-network
+  # 1.6.7 hold did when pve-manager 9.3.1 grew libpve-network-api-perl >= 1.6.11.
+  if printf '%s\n' "$records" | grep -qE '\|version '; then
+    echo "FAIL: $origins_pin holds a package version (SuperMox ships no version pins)"
+    fail=1
+  fi
   # The -1 stanza must name exactly the binary packages apply-patches.sh versions,
   # i.e. the ones we rebuild from patches/: miss one and apt upgrade can replace
   # our sysvinit build with Proxmox's systemd one, name an extra and a package

@@ -18,14 +18,81 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 
+# The SuperMox_* paths and their portable defaults (never a machine's own disk).
+# shellcheck disable=SC1091
+source "$repo_root/scripts/local-env.sh"
+
 # name|command|kind   (kind: offline | vm). Order is the run order.
 STEPS=(
   'upstream-pins|bash scripts/check-overrides.sh|offline'
   'no-systemd|bash scripts/check-no-systemd.sh --source .|offline'
   'python-tests|bash tests/test-python.sh|offline'
   'init-scripts|bash tests/test-init-scripts.sh|offline'
+  # f289: the init-scripts step above is only a LINT (sh -n, LSB header fields,
+  # start/stop cases, no bare systemd text). The behavioural init-* steps below
+  # actually exercise each service script's behaviour offline against fake
+  # helpers under build/, so a whole month cannot drift while a service script
+  # regresses. The three environment FAILs (test-build-iso.sh,
+  # test-init-sync.sh, test-supermox-ve.sh) stay out until their build
+  # prerequisites exist; test-init-sync.sh is not test-init-sync-flags.sh.
+  'init-cgroups|bash tests/test-init-cgroups.sh|offline'
+  'init-corosync|bash tests/test-init-corosync.sh|offline'
+  'init-hosts|bash tests/test-init-hosts.sh|offline'
+  'init-joind|bash tests/test-init-joind.sh|offline'
+  'init-networking|bash tests/test-init-networking.sh|offline'
+  'init-pve-cluster|bash tests/test-init-pve-cluster.sh|offline'
+  'init-waydroid|bash tests/test-init-waydroid.sh|offline'
+  'init-wg|bash tests/test-init-wg.sh|offline'
+  'init-sync-flags|bash tests/test-init-sync-flags.sh|offline'
   'repo-layout|bash tests/test-repo-layout.sh|offline'
   'iso-prepare|bash scripts/build-iso.sh --prepare-only|offline'
+  # f250: the newer 11.26 offline checks, every offline tests/test-*.sh that a
+  # step above does not already run.
+  'android-setup|bash tests/test-android-setup.sh|offline'
+  'waydroid-session|bash tests/test-waydroid-session.sh|offline'
+  'apt-repo|bash tests/test-apt-repo.sh|offline'
+  'arch|bash tests/test-arch.sh|offline'
+  'branding|bash tests/test-branding.sh|offline'
+  'build-deps-report|bash tests/test-build-deps-report.sh|offline'
+  'build-rootfs|bash tests/test-build-rootfs.sh|offline'
+  'check-services|bash tests/test-check-services.sh|offline'
+  'check-sh|bash tests/test-check-sh.sh|offline'
+  # f308: the self-test that guards scripts/check-no-systemd.sh itself. The
+  # no-systemd step above only runs the live check against this source tree;
+  # it cannot tell us the detector's own assertions stopped working. This
+  # offline self-test runs it against fixtures, so a regression in the
+  # detection is caught by the monthly run, not just by the live check.
+  'no-systemd-selftest|bash tests/test-check-no-systemd.sh|offline'
+  'dhcp-client-port|bash tests/test-dhcp-client-port.sh|offline'
+  'fetch-upstream|bash tests/test-fetch-upstream.sh|offline'
+  'firewall-rules|bash tests/test-firewall-rules.sh|offline'
+  'install-checkout|bash tests/test-install-checkout.sh|offline'
+  'uninstall-checkout|bash tests/test-uninstall-checkout.sh|offline'
+  'update-checkout|bash tests/test-update-checkout.sh|offline'
+  'join-e2e|bash tests/test-join-e2e.sh|offline'
+  'lan-cluster-e2e|bash tests/test-lan-cluster-e2e.sh|offline'
+  'local-env|bash tests/test-local-env.sh|offline'
+  'monthly-build-selftest|bash tests/test-monthly-build.sh|offline'
+  'node-caps|bash tests/test-node-caps.sh|offline'
+  'patches|bash tests/test-patches.sh|offline'
+  'proxmox-systemd-crate|bash tests/test-proxmox-systemd-crate.sh|offline'
+  'proxmox-systemd-pkg|bash tests/test-proxmox-systemd-pkg.sh|offline'
+  'pve-manager-sources|bash tests/test-pve-manager-sources.sh|offline'
+  'reap-orphans|bash tests/test-reap-orphans.sh|offline'
+  'release-check|bash tests/test-release-check.sh|offline'
+  'supermox-binfmt|bash tests/test-supermox-binfmt.sh|offline'
+  'supermox-dhcp-client|bash tests/test-supermox-dhcp-client.sh|offline'
+  'supermox-manager|bash tests/test-supermox-manager.sh|offline'
+  'supermox-tmpfiles|bash tests/test-supermox-tmpfiles.sh|offline'
+  'sync-live|bash tests/test-sync-live.sh|offline'
+  'sysvservice|bash tests/test-sysvservice.sh|offline'
+  'check-overrides|bash tests/test-check-overrides.sh|offline'
+  'drift-sync|bash tests/test-drift-sync.sh|offline'
+  'upstream-drift-check|bash tests/test-upstream-drift-check.sh|offline'
+  'vm-boot-iso|bash tests/test-vm-boot-iso.sh|offline'
+  'vm-build-tooling|bash tests/test-vm-build-tooling.sh|offline'
+  'vm-lan-pair|bash tests/test-vm-lan-pair.sh|offline'
+  'vm-scripts|bash tests/test-vm-scripts.sh|offline'
   'vm-install|bash scripts/vm-test-install.sh|vm'
   'web-admin|bash tests/manager-live.sh|vm'
   'hardware-matrix|bash scripts/supermox-node-caps.sh|vm'
@@ -60,25 +127,84 @@ prereq_upstream_pins() { return 0; }
 prereq_no_systemd() { return 0; }
 prereq_python_tests() { return 0; }
 prereq_init_scripts() { return 0; }
+
+# f289: the behavioural init-* steps run each service script offline against fake
+# helpers under build/, so each probe just succeeds (offline, like the other
+# offline probes); the recorded line stays whatever the test really measured.
+prereq_init_cgroups() { return 0; }
+prereq_init_corosync() { return 0; }
+prereq_init_hosts() { return 0; }
+prereq_init_joind() { return 0; }
+prereq_init_networking() { return 0; }
+prereq_init_pve_cluster() { return 0; }
+prereq_init_waydroid() { return 0; }
+prereq_init_wg() { return 0; }
+prereq_init_sync_flags() { return 0; }
 prereq_repo_layout() { return 0; }
 
+# The f250 offline checks need nothing beyond the checkout: each test skips
+# honestly inside when its own extra prerequisite is missing (no upstream
+# tree, no xorriso, no syncthing, no VM), so the probe succeeds and the
+# recorded line stays whatever the test really measured.
+prereq_android_setup() { return 0; }
+prereq_waydroid_session() { return 0; }
+prereq_apt_repo() { return 0; }
+prereq_arch() { return 0; }
+prereq_branding() { return 0; }
+prereq_build_deps_report() { return 0; }
+prereq_build_rootfs() { return 0; }
+prereq_check_services() { return 0; }
+prereq_check_sh() { return 0; }
+prereq_no_systemd_selftest() { return 0; }
+prereq_dhcp_client_port() { return 0; }
+prereq_fetch_upstream() { return 0; }
+prereq_firewall_rules() { return 0; }
+prereq_install_checkout() { return 0; }
+prereq_join_e2e() { return 0; }
+prereq_lan_cluster_e2e() { return 0; }
+prereq_local_env() { return 0; }
+prereq_monthly_build_selftest() { return 0; }
+prereq_node_caps() { return 0; }
+prereq_patches() { return 0; }
+prereq_proxmox_systemd_crate() { return 0; }
+prereq_proxmox_systemd_pkg() { return 0; }
+prereq_pve_manager_sources() { return 0; }
+prereq_reap_orphans() { return 0; }
+prereq_release_check() { return 0; }
+prereq_supermox_binfmt() { return 0; }
+prereq_supermox_dhcp_client() { return 0; }
+prereq_supermox_manager() { return 0; }
+prereq_supermox_tmpfiles() { return 0; }
+prereq_sync_live() { return 0; }
+prereq_sysvservice() { return 0; }
+prereq_uninstall_checkout() { return 0; }
+prereq_update_checkout() { return 0; }
+prereq_check_overrides() { return 0; }
+prereq_drift_sync() { return 0; }
+prereq_upstream_drift_check() { return 0; }
+prereq_vm_boot_iso() { return 0; }
+prereq_vm_build_tooling() { return 0; }
+prereq_vm_lan_pair() { return 0; }
+prereq_vm_scripts() { return 0; }
+
+# SUPERMOX_SPACED_REPO and SUPERMOX_TEST_DIR come from scripts/local-env.sh
+# (exported value > config/local.env > the portable default under build/), the
+# same three levels every other script here uses.
 prereq_iso_prepare() {
-  local spaced="${SUPERMOX_SPACED_REPO:-/home/rhy/spaced-10.26}"
-  if [ ! -d "$spaced" ]; then
-    printf 'SUPERMOX_SPACED_REPO is not a checkout: %s\n' "$spaced"
+  if [ ! -d "$SUPERMOX_SPACED_REPO" ]; then
+    printf 'SUPERMOX_SPACED_REPO is not a checkout: %s\n' "$SUPERMOX_SPACED_REPO"
     return 1
   fi
   return 0
 }
 
 prereq_vm_install() {
-  local test_dir="${SUPERMOX_TEST_DIR:-/media/rhy/data/supermox-test}"
   if ! command -v sshpass >/dev/null 2>&1; then
     printf 'sshpass not installed\n'
     return 1
   fi
-  if [ ! -d "$test_dir" ]; then
-    printf 'SUPERMOX_TEST_DIR absent: %s\n' "$test_dir"
+  if [ ! -d "$SUPERMOX_TEST_DIR" ]; then
+    printf 'SUPERMOX_TEST_DIR absent: %s\n' "$SUPERMOX_TEST_DIR"
     return 1
   fi
   # The step boots a clean nested-KVM test VM itself, so it only runs when the
