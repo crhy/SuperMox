@@ -11,8 +11,9 @@
 # carrying the original '$kvm //= 1 if is_native_arch($arch);' line. The
 # debian/rules and the three Makefiles were diff-verified byte-identical to the
 # pinned upstream when written; the QemuServer.pm region content-identical
-# (pinned upstream sits six lines earlier, patch applies it with an offset but
-# never fuzz). The pair is applied in a scratch tree, so nothing but the two
+# (an extracted 17-line region, so patch applies the hunk with a line offset
+# but never fuzz; the rebased 0003 header @@ -3160 matches the pinned
+# upstream exactly). The pair is applied in a scratch tree, so nothing but the two
 # patches and the fixtures is needed - no upstream checkout, no perl execution,
 # no network, ZERO systemd.
 set -euo pipefail
@@ -23,7 +24,7 @@ repo_root="$PWD"
 p1="patches/qemu-server/0001-debian-sysvinit.patch"
 p3="patches/qemu-server/0003-tcg-default-without-kvm.patch"
 md5_1="49b8472e6eb8e49f1fd1e76f5189e911"
-md5_3="c81ff15cdd913451487828ef92397e37"
+md5_3="b7f80013d1dfadb720be91d598b228a1"
 fixtures="tests/fixtures/qemu-server-sysv-tcg-patches"
 root="build/test-qemu-server-sysv-tcg-patches"
 tree="$root/tree"
@@ -215,8 +216,8 @@ old = ('+        } else {\n'
        '+            $kvm = 0;\n')
 assert src.count(old) == 1, "else branch (warn + $kvm = 0) not found in 0003"
 new = src.replace(old, '')
-assert new.count('@@ -3166,7 +3166,23 @@') == 1, "0003 hunk header not found"
-new = new.replace('@@ -3166,7 +3166,23 @@', '@@ -3166,7 +3166,17 @@')
+assert new.count('@@ -3160,7 +3160,23 @@') == 1, "0003 hunk header not found"
+new = new.replace('@@ -3160,7 +3160,23 @@', '@@ -3160,7 +3160,17 @@')
 open(sys.argv[2], 'w').write(new)
 PY
 prep_tree "$root/tA"

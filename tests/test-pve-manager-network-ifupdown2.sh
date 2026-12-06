@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.."
 repo_root="$PWD"
 
 p1="patches/pve-manager/0005-network-ifupdown2-devuan.patch"
-md5_1="5c7d85215d88f5828c21e13982577edf"
+md5_1="7854418f65c98aaba7daeed50deb28a8"
 fixtures="tests/fixtures/pve-manager-network-ifupdown2/pve-manager"
 root="build/test-pve-manager-network-ifupdown2"
 tree="$root/tree"

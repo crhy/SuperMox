@@ -5,7 +5,7 @@
 # The fixture (tests/fixtures/qemu-server-probe-timeout.pl) is the verbatim
 # pre-image the CURRENT patch applies to with --fuzz=0: the debian/changelog
 # pre-image of @@ -1,3, then the src/PVE/QemuServer.pm pre-image spanning
-# lines 3027-3062 (hunk @@ -3030,8 context through hunk @@ -3054,9 tail),
+# lines 3024-3056 (hunk @@ -3024,8 context through hunk @@ -3048,9 tail),
 # reconstructed from the patch's own context/'-' lines. The patch is applied to
 # it as BOTH debian/changelog and src/PVE/QemuServer.pm in a scratch tree, so
 # nothing but the patch and the fixture is needed - no upstream checkout.
@@ -16,7 +16,7 @@ repo_root="$PWD"
 
 patchfile="patches/qemu-server/0004-cpu-flag-probe-timeout.patch"
 fixture="tests/fixtures/qemu-server-probe-timeout.pl"
-patch_md5="0296f8afef551e10da697687abce646b"
+patch_md5="213abebc1776d767b3579c910ba6c533"
 root="build/test-cpu-flag-probe"
 tree="$root/tree"
 target="$tree/src/PVE/QemuServer.pm"
@@ -94,8 +94,8 @@ else
 fi
 
 # --- the changelog stanza the patch adds --------------------------------------
-if ! grep -q '9.2.13+supermox2' "$chlog"; then
-  err "patched debian/changelog lacks the 9.2.13+supermox2 stanza"
+if ! grep -q '9.2.24+supermox2' "$chlog"; then
+  err "patched debian/changelog lacks the 9.2.24+supermox2 stanza"
 fi
 
 # --- fixture discipline -------------------------------------------------------

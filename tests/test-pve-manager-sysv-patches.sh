@@ -32,8 +32,8 @@ repo_root="$PWD"
 
 p1="patches/pve-manager/0001-sysvservice-callers.patch"
 p2="patches/pve-manager/0002-debian-sysvinit.patch"
-md5_1="57d5491472b458b77185833df8aa8fb2"
-md5_2="f4cfd7445c5f9b6a4fce85fa5696d6a2"
+md5_1="8e37cd4dbac0062eea84c4390feef26f"
+md5_2="73bea64d9e33b7fa16c218382cd45cb3"
 fixtures="tests/fixtures/pve-manager-sysv-patches/pve-manager"
 root="build/test-pve-manager-sysv"
 tree="$root/tree"
@@ -407,7 +407,7 @@ tamB="$root/tamper-b.patch"
 python3 - "$repo_root/$p2" "$tamB" <<'PY'
 import sys
 src = open(sys.argv[1]).read()
-h = '@@ -123,11 +110,11 @@\n'
+h = '@@ -148,11 +135,11 @@\n'
 assert src.count(h) == 1, 'postinst invoke-rc.d hunk header not found in 0002'
 i = src.index(h)
 j = src.index('\n', i) + 1

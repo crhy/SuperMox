@@ -5,10 +5,10 @@
 # The fixtures (tests/fixtures/pve-manager-debhelper-token/pve-manager/) are the
 # verbatim pre-images the CURRENT patch applies to with --fuzz=0, reconstructed
 # ONLY from the patch's own context/'-' lines (never by reading upstream/):
-# debian/postinst (the @@ -176,4 block carrying the '     exit 0;;' + 'esac' +
+# debian/postinst (the @@ -205,4 block carrying the '     exit 0;;' + 'esac' +
 # blank + 'exit 0' tail) and debian/prerm (the @@ -21,4 block, same shape). Each
 # hunk region is padded with blank lines up to the hunk's own old-start line
-# (176 / 21) so every hunk matches at its suggested position. The patch inserts
+# (205 / 21) so every hunk matches at its suggested position. The patch inserts
 # the '#DEBHELPER#' token (dh_install/dh substitute the generated sysvinit
 # enable/start snippets there - without it the package's sysvinit service hooks
 # are silently dropped, breaking 'apt install pve-manager' on SuperMox) into
@@ -28,7 +28,7 @@ cd "$(dirname "$0")/.."
 repo_root="$PWD"
 
 p1="patches/pve-manager/0003-debhelper-token.patch"
-md5_1="b7f4acb0a5dfe0b4e7f4d9069a112bea"
+md5_1="e8b6f639cf4d3af4cc7634c42ad302d2"
 fixtures="tests/fixtures/pve-manager-debhelper-token/pve-manager"
 root="build/test-pve-manager-debhelper-token"
 tree="$root/tree"
@@ -157,12 +157,12 @@ tamA="$root/tamper-a.patch"
 python3 - "$repo_root/$p1" "$tamA" <<'PY'
 import sys
 src = open(sys.argv[1]).read()
-idx = src.index("diff -ruN orig/debian/prerm")
+idx = src.index("diff -ruN bak/debian/prerm")
 head, tail = src[:idx], src[idx:]
 tok = "+#DEBHELPER#\n+\n"
 assert head.count(tok) == 1, "postinst #DEBHELPER# insertion not found in 0003"
-assert head.count("@@ -176,4 +176,6 @@") == 1, "postinst hunk header not found in 0003"
-new = head.replace(tok, "").replace("@@ -176,4 +176,6 @@", "@@ -176,4 +176,4 @@") + tail
+assert head.count("@@ -205,4 +205,6 @@") == 1, "postinst hunk header not found in 0003"
+new = head.replace(tok, "").replace("@@ -205,4 +205,6 @@", "@@ -205,4 +205,4 @@") + tail
 open(sys.argv[2], "w").write(new)
 PY
 prep_tree "$root/tA"
@@ -182,7 +182,7 @@ tamB="$root/tamper-b.patch"
 python3 - "$repo_root/$p1" "$tamB" <<'PY'
 import sys
 src = open(sys.argv[1]).read()
-idx = src.index("diff -ruN orig/debian/prerm")
+idx = src.index("diff -ruN bak/debian/prerm")
 head, tail = src[:idx], src[idx:]
 tok = "+#DEBHELPER#\n+\n"
 assert tail.count(tok) == 1, "prerm #DEBHELPER# insertion not found in 0003"

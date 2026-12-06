@@ -127,10 +127,34 @@ use PVE::API2::APT;
 
 
 
-        PVE::Cluster::Setup::gen_pve_ssl_cert(1, $nodename, $ip);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        print "Renewed PVE certificate is valid until $expiry\n";
 
         print "Restarting pveproxy after renewing certificate\n";
         PVE::Tools::run_command(['systemctl', 'reload-or-restart', 'pveproxy']);
     };
 
-    if (PVE::Certificate::check_expiry($certpath)) {
+    my $status = eval { PVE::Cluster::Setup::pve_ssl_cert_status($nodename) };

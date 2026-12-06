@@ -205,14 +205,44 @@ Ext.define('PVE.Workspace', {
 
 
 
-        if (PVE.VersionInfo) {
-            let version = PVE.VersionInfo.version;
-            ui.update('Virtual Environment ' + version);
-        } else {
+
+
+
+
+
+
+        let ui = me.query('#versioninfo')[0];
+
+        if (!PVE.VersionInfo && !versionInfo) {
             ui.update('Virtual Environment');
+            ui.updateLayout();
+            return;
         }
+
+        // keep showing the first reported version until the page is reloaded
+        PVE.VersionInfo ??= versionInfo;
+
+        ui.update('Virtual Environment ' + PVE.VersionInfo.version);
         ui.updateLayout();
-    },
+
+        // compare the versions the backend reports with the ones this page was loaded with
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

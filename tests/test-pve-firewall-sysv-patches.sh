@@ -29,7 +29,7 @@ repo_root="$PWD"
 
 p1="patches/pve-firewall/0001-sysvservice-callers.patch"
 p2="patches/pve-firewall/0002-debian-sysvinit.patch"
-md5_1="2d7abdb9446aa76fc0cdc2ff9f9eb423"
+md5_1="47ff4b66d81b711311d8ab963a00aae9"
 md5_2="e7d2feafd47733273e854fbd36fc7c99"
 fixtures="tests/fixtures/pve-firewall-sysv-patches/pve-firewall"
 root="build/test-pve-firewall-sysv"

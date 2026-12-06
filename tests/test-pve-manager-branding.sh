@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline guard for the pve-manager branding patch: patches/pve-manager/0004-branding.patch
-# (md5 fe9584a35b55f05a13faab939768920c, 172 lines).
+# (md5 c8b65267b0a3182f14b1aec5b27a3b09, 226 lines).
 #
 # The fork renames the Proxmox product/brand to SuperMox in the web UI sources and
 # drops the trademark name/logo - AGENTS.md: "Never use the 'Proxmox' name or logo
@@ -24,19 +24,24 @@
 # not running?' + 'Proxmox VE Login') and www/manager6/Workspace.js ('Proxmox
 # Virtual Environment' title, the two ui.update('Virtual Environment...')
 # lines, the proxmoxLogoSvg/pwt logo block and html: 'Virtual Environment').
-# Each hunk region is padded with blank lines up to the hunk's own old-start
-# line so every hunk matches at its suggested position. The Proxmox.NodeName
-# identifier in Config.js's ${...} is KEPT by the patch (only the literal
-# prefix renames), so this guard pins the display literals, not that variable.
-# No upstream checkout, no perl/js execution (text pins only), no network,
-# ZERO systemd.
+# The rebased patch also rebrands four more gettext literals, so the fixture
+# carries them too: www/manager6/dc/ClusterEdit.js ('This node runs Proxmox VE
+# {0}...'), www/manager6/dc/SAN.js ('...if Proxmox VE did not set it up.'),
+# www/manager6/panel/GuestIdentity.js ('...node with Proxmox VE {0} or newer')
+# and www/manager6/window/Migrate.js ('The selected target node runs Proxmox VE
+# {0}...'). Each hunk region is padded with blank lines up to the hunk's own
+# old-start line so every hunk matches at its suggested position. The
+# Proxmox.NodeName identifier in Config.js's ${...} is KEPT by the patch (only
+# the literal prefix renames), so this guard pins the display literals, not that
+# variable. No upstream checkout, no perl/js execution (text pins only), no
+# network, ZERO systemd.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 repo_root="$PWD"
 
 p1="patches/pve-manager/0004-branding.patch"
-md5_1="fe9584a35b55f05a13faab939768920c"
+md5_1="c8b65267b0a3182f14b1aec5b27a3b09"
 fixtures="tests/fixtures/pve-manager-branding/pve-manager"
 root="build/test-pve-manager-branding"
 tree="$root/tree"
@@ -51,16 +56,22 @@ utl="$tree/www/manager6/Utils.js"
 gim="$tree/www/manager6/window/GuestImport.js"
 lw="$tree/www/manager6/window/LoginWindow.js"
 wsp="$tree/www/manager6/Workspace.js"
+ce="$tree/www/manager6/dc/ClusterEdit.js"
+san="$tree/www/manager6/dc/SAN.js"
+gi="$tree/www/manager6/panel/GuestIdentity.js"
+mig="$tree/www/manager6/window/Migrate.js"
 
 fail=0
 err() { echo "FAIL: $*"; fail=1; }
 
 [ -f "$p1" ] || { echo "FAIL: patch missing: $p1"; exit 1; }
 for f in PVE/Service/pveproxy.pm www/index.html.tpl www/manager6/dc/Config.js \
+         www/manager6/dc/ClusterEdit.js www/manager6/dc/SAN.js \
          www/manager6/node/StatusView.js www/manager6/storage/CephFSEdit.js \
          www/manager6/storage/RBDEdit.js www/manager6/Utils.js \
+         www/manager6/panel/GuestIdentity.js \
          www/manager6/window/GuestImport.js www/manager6/window/LoginWindow.js \
-         www/manager6/Workspace.js; do
+         www/manager6/window/Migrate.js www/manager6/Workspace.js; do
   [ -f "$fixtures/$f" ] || { echo "FAIL: fixture missing: $fixtures/$f"; exit 1; }
 done
 
@@ -76,16 +87,20 @@ prep_tree() {
   local t="$1"
   rm -rf "$t"
   mkdir -p "$t/PVE/Service" "$t/www/manager6/dc" "$t/www/manager6/node" \
-           "$t/www/manager6/storage" "$t/www/manager6/window"
+           "$t/www/manager6/panel" "$t/www/manager6/storage" "$t/www/manager6/window"
   cp "$fixtures/PVE/Service/pveproxy.pm" "$t/PVE/Service/pveproxy.pm"
   cp "$fixtures/www/index.html.tpl" "$t/www/index.html.tpl"
   cp "$fixtures/www/manager6/dc/Config.js" "$t/www/manager6/dc/Config.js"
+  cp "$fixtures/www/manager6/dc/ClusterEdit.js" "$t/www/manager6/dc/ClusterEdit.js"
+  cp "$fixtures/www/manager6/dc/SAN.js" "$t/www/manager6/dc/SAN.js"
   cp "$fixtures/www/manager6/node/StatusView.js" "$t/www/manager6/node/StatusView.js"
+  cp "$fixtures/www/manager6/panel/GuestIdentity.js" "$t/www/manager6/panel/GuestIdentity.js"
   cp "$fixtures/www/manager6/storage/CephFSEdit.js" "$t/www/manager6/storage/CephFSEdit.js"
   cp "$fixtures/www/manager6/storage/RBDEdit.js" "$t/www/manager6/storage/RBDEdit.js"
   cp "$fixtures/www/manager6/Utils.js" "$t/www/manager6/Utils.js"
   cp "$fixtures/www/manager6/window/GuestImport.js" "$t/www/manager6/window/GuestImport.js"
   cp "$fixtures/www/manager6/window/LoginWindow.js" "$t/www/manager6/window/LoginWindow.js"
+  cp "$fixtures/www/manager6/window/Migrate.js" "$t/www/manager6/window/Migrate.js"
   cp "$fixtures/www/manager6/Workspace.js" "$t/www/manager6/Workspace.js"
 }
 
@@ -148,10 +163,22 @@ for lit in "'Connection failure. Network error or Proxmox VE services not runnin
   fi
 done
 for lit in "title: 'Proxmox Virtual Environment'," \
-           "ui.update('Virtual Environment ' + version);" "ui.update('Virtual Environment');" \
+           "ui.update('Virtual Environment ' + PVE.VersionInfo.version);" "ui.update('Virtual Environment');" \
            "xtype: 'proxmoxLogoSvg'," "prefix: 'pwt'," "html: 'Virtual Environment',"; do
   if ! grep -qF -- "$lit" "$fixtures/www/manager6/Workspace.js"; then
     err "fixture Workspace.js does not even carry the original $lit line"
+  fi
+done
+# the rebased patch also rebrands four more gettext literals; each fixture must
+# still carry the original Proxmox VE form the patch replaces
+for pair in \
+  "www/manager6/dc/ClusterEdit.js|This node runs Proxmox VE {0}, but the newest cluster node runs Proxmox VE {1}." \
+  "www/manager6/dc/SAN.js|if Proxmox VE did not set it up." \
+  "www/manager6/panel/GuestIdentity.js|on a node with Proxmox VE {0} or newer" \
+  "www/manager6/window/Migrate.js|The selected target node runs Proxmox VE {0}, but keeping the guest identity"; do
+  rel="${pair%%|*}"; lit="${pair#*|}"
+  if ! grep -qF -- "$lit" "$fixtures/$rel"; then
+    err "fixture $rel does not even carry the original $lit line"
   fi
 done
 
@@ -209,12 +236,19 @@ need "the SuperMox connection-failure gettext" "$lw" \
   "'Connection failure. Network error or SuperMox services not running?',"
 need "the SuperMox Login title" "$lw" "title: gettext('SuperMox Login'),"
 need "the SuperMox Workspace title" "$wsp" "title: 'SuperMox',"
-need "the SuperMox version update" "$wsp" "ui.update('SuperMox ' + version);"
+need "the SuperMox version update" "$wsp" "ui.update('SuperMox ' + PVE.VersionInfo.version);"
 need "the bare SuperMox update" "$wsp" "ui.update('SuperMox');"
 need "the img logo xtype" "$wsp" "xtype: 'img',"
 need "the /supermox/logo.png src" "$wsp" "src: '/supermox/logo.png',"
 need "the height: 30 logo" "$wsp" "height: 30,"
 need "the SuperMox html" "$wsp" "html: 'SuperMox',"
+need "the SuperMox ClusterEdit version string" "$ce" \
+  "'This node runs SuperMox {0}, but the newest cluster node runs SuperMox {1}.',"
+need "the SuperMox SAN unmanaged string" "$san" "if SuperMox did not set it up."
+need "the SuperMox GuestIdentity pending string" "$gi" \
+  "'Assigned with the next configuration change on a node with SuperMox {0} or newer',"
+need "the SuperMox Migrate target-node string" "$mig" \
+  "'The selected target node runs SuperMox {0}, but keeping the guest identity requires {1} or newer. Upgrade the target node first.',"
 n="$(grep -cF -- "ui.update('SuperMox" "$wsp")"
 if [ "$n" -ne 2 ]; then
   err "patched Workspace.js carries $n ui.update('SuperMox...') lines, expected 2"
@@ -251,13 +285,17 @@ mutate_fail utl 's@Proxmox VE auth@Proxmox VE ath@' www/manager6/Utils.js
 mutate_fail gim 's@on Proxmox VE and@on Proxmox VX and@' www/manager6/window/GuestImport.js
 mutate_fail lw 's@Proxmox VE services@Proxmox VX services@' www/manager6/window/LoginWindow.js
 mutate_fail wsp 's@proxmoxLogoSvg@proxrnimoxLogoSvg@' www/manager6/Workspace.js
+mutate_fail ce 's@node runs Proxmox VE@node runs Proxmox VX@' www/manager6/dc/ClusterEdit.js
+mutate_fail san 's@if Proxmox VE did@if Proxmox VX did@' www/manager6/dc/SAN.js
+mutate_fail gi 's@node with Proxmox VE@node with Proxmox VX@' www/manager6/panel/GuestIdentity.js
+mutate_fail mig 's@target node runs Proxmox VE@target node runs Proxmox VX@' www/manager6/window/Migrate.js
 
 if [ "$fail" -ne 0 ]; then
   rm -rf "$root"
   exit 1
 fi
 
-echo "OK: the patch applies to the pinned fixture and pins the SuperMox rebrand (no Proxmox VE / Proxmox Virtual Environment / Virtual Environment display literal, no proxmoxLogoSvg / logo-128.png / prefix: 'pwt' / my \$theme = \"auto\" remnant, the supermox add_dirs entry + supermox-dark theme, the 256x256 /supermox/logo.png icon links, the SuperMox issuerName keeping the Proxmox.NodeName identifier, the StatusView product + boxLabel x2 + authentication-server + import + connection-failure + Login + Workspace title literals, the img + /supermox/logo.png + height: 30 logo block and two SuperMox ui.update lines)"
+echo "OK: the patch applies to the pinned fixture and pins the SuperMox rebrand (no Proxmox VE / Proxmox Virtual Environment / Virtual Environment display literal, no proxmoxLogoSvg / logo-128.png / prefix: 'pwt' / my \$theme = \"auto\" remnant, the supermox add_dirs entry + supermox-dark theme, the 256x256 /supermox/logo.png icon links, the SuperMox issuerName keeping the Proxmox.NodeName identifier, the StatusView product + boxLabel x2 + authentication-server + import + connection-failure + Login + Workspace title literals, the ClusterEdit + SAN + GuestIdentity + Migrate gettext rebrand strings, the img + /supermox/logo.png + height: 30 logo block and two SuperMox ui.update lines)"
 
 # --- tamper self-tests: the pins are non-vacuous (the real patch untouched) -----
 # (a) a copy of 0004 whose index.html.tpl hunk 'adds' the very Proxmox title it

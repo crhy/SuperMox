@@ -297,6 +297,8 @@ use IO::Handle;
 
 
 
+
+
                 PVE::CertHelpers::set_cert_files($cert, $key, $cert_prefix, 1);
 
                 print "Restarting pveproxy\n";

@@ -9,9 +9,9 @@
 # @@ -156,7 block carrying the run_command('systemctl restart corosync
 # pve-cluster') line), src/PVE/CLI/pvecm.pm (the @@ -276,11 start/enable block
 # and the @@ -340,8 stop/disable block, four systemctl corosync-qdevice lines)
-# and src/PVE/Cluster/Setup.pm (the @@ -18,6 use block, the @@ -152,7 sshd
-# reload-or-restart line, the @@ -784,8 stop pve-cluster run, the @@ -795,8
-# start corosync pve-cluster run and the @@ -814,7 pvedaemon/pveproxy
+# and src/PVE/Cluster/Setup.pm (the @@ -18,6 use block, the @@ -171,7 sshd
+# reload-or-restart line, the @@ -940,8 stop pve-cluster run, the @@ -951,8
+# start corosync pve-cluster run and the @@ -970,7 pvedaemon/pveproxy
 # reload-or-restart line). Each hunk region is padded with blank lines up to
 # the hunk's own old-start line so every hunk matches at its suggested
 # position. The basename 0001-sysvservice-callers.patch is shared with the
@@ -29,7 +29,7 @@ cd "$(dirname "$0")/.."
 repo_root="$PWD"
 
 p1="patches/pve-cluster/0001-sysvservice-callers.patch"
-md5_1="ecb5dc60c20fd9a42887991e236c3160"
+md5_1="e4ec8c8520f4f840cbe520fdc38baf1c"
 fixtures="tests/fixtures/pve-cluster-sysvservice-callers/pve-cluster"
 root="build/test-pve-cluster-sysvservice-callers"
 tree="$root/tree"

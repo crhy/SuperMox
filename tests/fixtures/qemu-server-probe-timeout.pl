@@ -1,6 +1,6 @@
-qemu-server (9.2.13) trixie; urgency=medium
+qemu-server (9.2.24) trixie; urgency=medium
 
-  * migrate: wait for the 'failing' migration status introduced with QEMU 11.0
+  * persist a generated MAC address for network devices without one when
             push @$cmd, '-cpu', 'host';
         }
 
