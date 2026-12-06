@@ -98,6 +98,24 @@ HANDSHAKE_TRIES = 4
 _SSLError = ssl.SSLError
 
 
+def _close_handshake_sockets(sock, plain):
+    """Close whichever of ``sock`` and ``plain`` still holds the handshake fd.
+
+    wrap_socket() detaches ``plain``, so from that call the SSLSocket owns the
+    fd; before it, the plain socket does. Closing both is safe because the
+    second close either hits a detached socket or raises OSError, which is
+    swallowed here. Leaving the fd open keeps it alive until garbage collection
+    happens to run, and that finalizer then closes whatever socket owns the
+    number by then -- which, inside a retry loop, is the next attempt's.
+    """
+    for leftover in (sock, plain):
+        try:
+            if leftover is not None:
+                leftover.close()
+        except OSError:
+            pass
+
+
 def pinned_socket(host, port, pin, timeout=15):
     """Return a connected TLS socket whose leaf certificate matches ``pin``.
 
@@ -126,13 +144,13 @@ def pinned_socket(host, port, pin, timeout=15):
                                "Verify the node fingerprint.")
             return sock
         except _SSLError as exc:
-            # Close the TLS wrapper, not just the plain socket: the wrapper is
-            # a separate object sharing the fd, and leaving it unclosed leaks
-            # a socket object per failed pin check in a long-running process.
-            (sock if sock is not None else plain).close()
+            # Both halves are closed, not just the wrapper: whichever one still
+            # holds the fd has to go, or a failed pin check in a long-running
+            # process leaks a socket object per attempt.
+            _close_handshake_sockets(sock, plain)
             last = exc
         except Exception:
-            (sock if sock is not None else plain).close()
+            _close_handshake_sockets(sock, plain)
             raise
     raise last
 
