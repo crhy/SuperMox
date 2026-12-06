@@ -47,6 +47,10 @@
   an upstream Proxmox release can never replace one of our sysvinit builds on an
   installed system. `scripts/vm-setup-proxmox-repos.sh` and `scripts/build-iso.sh`
   copy that one file instead of carrying their own copy of the text.
+- `scripts/monthly-build.sh`: one monthly build command - the offline checks in registry
+  order with `OK`/`FAIL <code>`/`SKIP <reason>` per step, failures recorded without
+  stopping the run, the VM steps reported SKIP with the missing prerequisite, and the
+  logs plus `manifest.txt` kept under `build/monthly/<line>/` (`tests/test-monthly-build.sh`).
 - Waydroid test VM and debugging notes for the Android layer.
 - SuperMox Manager: page registry (one module per page), every module shipped and
   smoke-tested by the gate, live test harness (`tests/manager-live.sh`), and native pages
