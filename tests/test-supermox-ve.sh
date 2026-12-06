@@ -154,16 +154,23 @@ if [ -f "$origins_pin" ]; then
     echo "FAIL: scripts/apply-patches.sh $patched (needed to check the -1 stanza)"
     fail=1
   else
+    # Only the Proxmox-origin -1 block is this check's subject: it must name
+    # exactly what apply-patches.sh rebuilds. The file carries two other -1
+    # blocks with a different job - the Devuan fork pin (checked by name below)
+    # and the "Pin: version *" block that keeps the service manager out (checked
+    # by tests/test-apt-pins.sh) - and folding their names in here would make a
+    # correct file fail. Match on the Pin as well as the priority.
     have="$(awk '
       BEGIN { RS="" }
       {
-        pkg=""; prio=""
+        pkg=""; pin=""; prio=""
         n=split($0, L, "\n")
         for (i=1; i<=n; i++) {
           if (L[i] ~ /^Package: /) pkg=substr(L[i], 10)
+          else if (L[i] ~ /^Pin: /) pin=substr(L[i], 6)
           else if (L[i] ~ /^Pin-Priority: /) prio=substr(L[i], 15)
         }
-        if (prio == "-1") {
+        if (prio == "-1" && pin == "origin download.proxmox.com") {
           m=split(pkg, names, " ")
           for (j=1; j<=m; j++) if (names[j] != "") print names[j]
         }
@@ -201,8 +208,12 @@ for f in "$pin" "$origins_pin"; do
   # apt's preferences parser only continues a record on indented lines: a
   # non-blank, unindented line that is not a key makes apt print
   # "E: Invalid record ... no Package header" on every apt run on the target.
+  # A "#" comment is the one unindented line apt does accept (it skips it
+  # outright, verified with apt-cache against a commented copy of both files),
+  # and the pin file carries the "# <component> -> <package>" map tests/
+  # test-apt-pins.sh reads, so comments must not trip this check.
   bad_line="$(awk -v f="$f" '
-    NF && $0 !~ /^[ \t]/ && $0 !~/^(Package|Pin|Pin-Priority|Explanation|File|ExtrapolatePin):/ {
+    NF && $0 !~ /^[ \t]/ && $0 !~ /^#/ && $0 !~/^(Package|Pin|Pin-Priority|Explanation|File|ExtrapolatePin):/ {
       print f ":" NR ": " $0
     }' "$f")"
   if [ -n "$bad_line" ]; then

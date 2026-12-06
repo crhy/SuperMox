@@ -28,7 +28,7 @@ override_dh_auto_install:
 	mkdir -p debian/supermox-ve/etc/apt/preferences.d
 	cp -a etc/apt/preferences.d/supermox-no-systemd debian/supermox-ve/etc/apt/preferences.d/supermox-no-systemd
 	cp -a etc/apt/preferences.d/supermox-origins debian/supermox-ve/etc/apt/preferences.d/supermox-origins
-	chmod 0644 debian/supermox-ve/etc/apt/preferences.d/supermox-no-systemd debian/supermox-ve/etc/apt/preferences.d/supermox-origins
+	chmod 0644 debian/supermox-ve/etc/apt/preferences.d/supermox-origins debian/supermox-ve/etc/apt/preferences.d/supermox-no-systemd
 	# ZERO systemd: the package also ships a dpkg config file so packages a node
 	# installs later never unpack systemd unit files. dpkg reads every file in
 	# /etc/dpkg/dpkg.cfg.d, and path-exclude drops the three trees stock Devuan

@@ -11,3 +11,4 @@ librust-proxmox-systemd-dev_*.deb/./usr/share/cargo/*  # SuperMox's own copy of 
 librust-proxmox-systemd-dev_*.deb/./usr/share/doc/*  # package docs of that crate (name contains "systemd")
 supermox-tmpfiles_*.deb/./usr/bin/systemd-tmpfiles  # our own POSIX-sh tmpfiles.d processor shipped by supermox-tmpfiles; PVE tooling calls this name (same carve-out as scripts/check-no-systemd.sh image_mode)
 rrdtool/rrdtool/debian/changelog  # our fork's changelog entry, which names the systemd unit install it removes; no systemd code, and the unit files it mentions are not built
+packaging/supermox-ve/etc/apt/preferences.d/supermox-origins  # names systemd packages only to pin them out of the Proxmox origin (Pin-Priority: -1); SuperMox stays sysvinit

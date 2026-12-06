@@ -86,7 +86,7 @@ if [ ! -f "$pin_file" ]; then
   printf 'ERROR: missing %s: the build VM needs the SuperMox origin pins\n' "$pin_file" >&2
   exit 1
 fi
-if ! remote 'install -m 0644 /dev/stdin /etc/apt/preferences.d/supermox-origins' < "$pin_file"; then
+if ! remote 'install -d /etc/apt/preferences.d && install -m 0644 /dev/stdin /etc/apt/preferences.d/supermox-origins' < "$pin_file"; then
   printf 'FAIL: installing /etc/apt/preferences.d/supermox-origins in the VM\n' >&2
   exit 1
 fi
