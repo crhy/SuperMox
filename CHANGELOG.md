@@ -29,10 +29,10 @@
 - PC edition: Spaced Linux desktop (MATE, Windows-XP panel, Flatpak, Calamares)
   with the SuperMox packages and branding. Built by `scripts/build-iso.sh`.
 - `supermox-ve` meta-package (it carries the `supermox-joind` join daemon) and `supermox-tmpfiles`.
-- `supermox-dhcp-client`: `/usr/sbin/dhclient` as a POSIX sh adapter that implements the ISC
-  dhclient contract on top of a maintained client (dhcpcd by default, udhcpc/udhcpc6 or a
-  stand-in via `SUPERMOX_DHCP_CLIENT`), satisfying pve-container's `isc-dhcp-client` dependency
-  without the ISC fork (`Provides/Replaces/Conflicts: isc-dhcp-client`, crhy/SuperMox#9).
+- `supermox-dhcp-client`: a thin alias depending on `pve-container` (crhy/SuperMox#9). It
+  ships no `/usr/sbin/dhclient` any more - the one DHCP path is pve-container's patched
+  `manage_dhclient`, which runs the container image's own client through the
+  `pve-container`-shipped `/usr/share/lxc/hooks/pve-dhcp-client` adapter.
 - `scripts/check-no-systemd.sh` verifies no systemd on the running system.
 - `scripts/supermox-node-caps.sh` reports node capability tier (KVM/LXC/TCG).
 
@@ -90,7 +90,18 @@
 
 - `rrdcached` and `isc-dhcp-client` are SuperMox's own packages, built from pinned Debian
   source: Devuan's `rrdcached` ships only systemd units, and Devuan dropped `isc-dhcp-client`,
-  which `pve-container` needs.
+  which `pve-container` used to depend on; the patched `pve-container` now wants
+  `udhcpc | dhcpcd-base | isc-dhcp-client` and the `supermox-ve` pin keeps the fork for
+  `/sbin/dhclient` on the host.
+- The two DHCP answers of #9 landed together and are now one path: the patched
+  `pve-container` one (`0003-maintained-dhcp-client.patch` runs the container image's
+  own client through the `pve-container`-shipped `/usr/share/lxc/hooks/pve-dhcp-client`
+  adapter) is what a host-managed container NIC calls directly, so
+  `supermox-dhcp-client` no longer ships `/usr/sbin/dhclient`: it is a thin alias
+  depending on `pve-container`, and without its old
+  `Provides/Replaces/Conflicts: isc-dhcp-client` the interim `isc-dhcp` fork (kept,
+  pins included) is the only package that can own `/usr/sbin/dhclient` until rhY
+  drops it. Checked offline by `tests/test-dhcp-one-path.sh`.
 - Every upstream component we rebuild carries a `+supermox1` version, and `supermox-ve`
   ships apt pins (`/etc/apt/preferences.d/supermox-origins`, `supermox-no-systemd`) so
   neither Proxmox's nor Devuan's builds can replace ours and systemd can never be pulled in.
@@ -180,9 +191,9 @@
   a host-managed network in the test VM is still open, and the interim
   `isc-dhcp-client` fork has not been dropped.
 - Ceph storage built but untested.
-- Container DHCP: the `supermox-dhcp-client` adapter and the pve-container `manage_dhclient`
-  port ship, but the live OCI-app-container host-managed-network test is not done yet, so the
-  interim isc-dhcp fork still has to be built and re-pinned (crhy/SuperMox#9).
+- Container DHCP (#9): the live test that creates an OCI application container with
+  a host-managed network in the test VM is still open, and the interim
+  `isc-dhcp-client` fork has not been dropped.
 - Manager node shell window (copy/paste) and guest consoles are not finished yet
   (parked tasks t70b and t71).
 - The newest Manager pages are written by a local model and still await human review.

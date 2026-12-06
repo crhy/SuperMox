@@ -105,7 +105,9 @@ after 180 s with no `CORE_DONE` from the joiner. Unit tests cover both paths; th
 
 Not ready yet (open issues):
 
-- No LICENSE file; the fork's own licence terms are unsettled ([#5](https://github.com/crhy/SuperMox/issues/5)).
+- The licence is settled (AGPL v3 or later, see `LICENSE` and the `## License`
+  section below); closing [#5](https://github.com/crhy/SuperMox/issues/5) is a
+  human decision on crhy's side, not missing work here.
 - arm64 and other architectures unverified ([#6](https://github.com/crhy/SuperMox/issues/6)).
 - The Android GUI is not running on a phone yet ([#7](https://github.com/crhy/SuperMox/issues/7)).
 - The ISO is built and boot-tested in a VM but not yet installed to disk with its installer, nor published
