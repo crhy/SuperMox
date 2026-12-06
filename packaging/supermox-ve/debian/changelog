@@ -327,6 +327,9 @@ supermox-ve (0.1.12) unstable; urgency=medium
     0644. If no IPv4 address exists after 20 s it logs a warning and exits 0
     rather than blocking the boot. "status" is LSB 0 when the hostname resolves
     to a non-loopback address of this node and LSB 3 otherwise.
+    pve-cluster's Required-Start lists supermox-hosts as well, so the ordering
+    is declared from the dependent side too and insserv starts the mapping
+    first whichever way it resolves the dependency.
 
  -- SuperMox <noreply@supermox.me>  Wed, 04 Nov 2026 15:20:00 +0000
 

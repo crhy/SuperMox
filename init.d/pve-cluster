@@ -1,7 +1,7 @@
 #!/bin/sh
 ### BEGIN INIT INFO
 # Provides:          pve-cluster
-# Required-Start:    $network $time corosync supermox-corosync
+# Required-Start:    $network $time corosync supermox-corosync supermox-hosts
 # Required-Stop:     $network $time corosync
 # Should-Start:      rrdcached
 # Should-Stop:       rrdcached
@@ -30,6 +30,10 @@
 # stop/start/status are correct. Therefore: the running daemon is identified by
 # its executable, this script writes the pidfile itself once /etc/pve is mounted,
 # and `start` refuses to start a second pmxcfs.
+#
+# /etc/corosync/corosync.conf is written by the pve-cluster postinst. supermox-hosts
+# is in Required-Start so /etc/hosts maps this node's own name to its own address
+# before pmxcfs starts and resolves it.
 
 . /lib/lsb/init-functions
 
