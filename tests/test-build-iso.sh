@@ -162,8 +162,14 @@ if ! grep -qF -- 'cp -f "$repo_root/packaging/supermox-ve/etc/apt/preferences.d/
   echo "FAIL: $target does not copy the supermox-origins conffile into config/archives"
   missing=1
 fi
-if grep -qE '^Pin: version ' packaging/supermox-ve/etc/apt/preferences.d/supermox-origins; then
+# A hold is a pin on a version; the bare "Pin: version *" that keeps the service
+# manager out at -1 is structural, not a hold, and tests/test-apt-pins.sh requires
+# it here (the file's own header says every pin is structural). Only a pin naming
+# a version fails, so a re-added libpve-network-style hold is still caught.
+version_holds="$(grep -E '^Pin: version ' packaging/supermox-ve/etc/apt/preferences.d/supermox-origins | grep -vxF 'Pin: version *' || true)"
+if [ -n "$version_holds" ]; then
   echo "FAIL: the supermox-origins conffile the ISO copies holds a package version"
+  printf '%s\n' "$version_holds" | sed 's/^/  /'
   missing=1
 fi
 

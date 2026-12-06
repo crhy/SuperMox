@@ -12,3 +12,15 @@ librust-proxmox-systemd-dev_*.deb/./usr/share/doc/*  # package docs of that crat
 supermox-tmpfiles_*.deb/./usr/bin/systemd-tmpfiles  # our own POSIX-sh tmpfiles.d processor shipped by supermox-tmpfiles; PVE tooling calls this name (same carve-out as scripts/check-no-systemd.sh image_mode)
 rrdtool/rrdtool/debian/changelog  # our fork's changelog entry, which names the systemd unit install it removes; no systemd code, and the unit files it mentions are not built
 packaging/supermox-ve/etc/apt/preferences.d/supermox-origins  # names systemd packages only to pin them out of the Proxmox origin (Pin-Priority: -1); SuperMox stays sysvinit
+# The guard tests below exist to prove the ABSENCE of systemd, so the word appears
+# in their assertions and in the fixtures they build, never in anything we ship.
+# They are listed explicitly (the init.d guard family as one glob) rather than as
+# a blanket tests/*, so the ratchet still counts every other test.
+tests/test-init-*.sh  # sysvinit init.d guards: each asserts its init script runs no systemctl/sd_notify/journalctl, so the name is in the assertion
+tests/test-inventory-systemd.sh  # drives scripts/inventory-systemd.sh, whose job is to report systemd packages, against fixtures under build/
+tests/test-onion-setup.sh  # asserts scripts/supermox-onion-setup.sh writes no systemd unit and starts no systemctl timer
+tests/test-dhcp-client-port.sh  # asserts the isc-dhcp patch adds no systemctl/libsystemd/sd_notify/.service to the ISC client
+tests/test-dhcp-one-path.sh  # same negative assertion as test-dhcp-client-port.sh, for the udhcpc one-shot path
+tests/test-supermox-dhcp-client.sh  # same negative assertion as test-dhcp-client-port.sh, for the shipped adapter
+tests/test-supermox-hosts.sh  # asserts scripts/supermox-hosts writes no systemctl/sd_notify/journalctl
+tests/test-supermox-logpipe.sh  # asserts scripts/supermox-logpipe runs no systemctl

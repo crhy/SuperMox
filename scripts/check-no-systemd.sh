@@ -197,6 +197,16 @@ source_mode() {
   local f rel g match
   while IFS= read -r -d '' f; do
     rel="${f#"$dir"/}"
+    # build/ and upstream/ are the two git-ignored directories AGENTS.md names:
+    # scratch and temporary files, and the read-only PXVIRT checkout. Neither is
+    # part of our tree, so --source . must not count them: a previous test run
+    # leaves hundreds of megabytes in build/, and without this skip the verdict
+    # depends on which test ran first. A --source build/patched scan is
+    # unaffected, because the paths it walks are relative to build/patched and
+    # none of them is a build/ or upstream/ directory of its own.
+    case "/$rel/" in
+      /build/*|/upstream/*) continue ;;
+    esac
     match=0
     for g in "${allow_globs[@]}"; do
       # SC2053: glob matching is intended here (allowlist entries are patterns).

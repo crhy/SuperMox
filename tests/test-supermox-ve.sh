@@ -145,8 +145,14 @@ if [ -f "$origins_pin" ]; then
   # No version holds (docs/notes/supermox-track-current-proxmox.md): a version pin
   # silently blocks whatever the pinned tree needs next month, as the libpve-network
   # 1.6.7 hold did when pve-manager 9.3.1 grew libpve-network-api-perl >= 1.6.11.
-  if printf '%s\n' "$records" | grep -qE '\|version '; then
-    echo "FAIL: $origins_pin holds a package version (SuperMox ships no version pins)"
+  # The bare "Pin: version *" is not a hold and does not block a future version of
+  # anything we need: it excludes the service manager at -1 from every origin, which
+  # is what tests/test-apt-pins.sh requires of this file. Only a pin that names a
+  # version is a hold, so only that fails here.
+  holds="$(printf '%s\n' "$records" | awk -F'|' '$2 ~ /^version / && $2 != "version *"')"
+  if [ -n "$holds" ]; then
+    echo "FAIL: $origins_pin holds a package version (SuperMox ships no version holds)"
+    printf '%s\n' "$holds" | sed 's/^/  /'
     fail=1
   fi
   # The -1 stanza must name exactly the binary packages apply-patches.sh versions,
