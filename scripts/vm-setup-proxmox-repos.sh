@@ -91,19 +91,12 @@ if ! remote 'install -m 0644 /dev/stdin /etc/apt/preferences.d/supermox-origins'
   exit 1
 fi
 
-# The version hold lives in its own file, not in the conffile: appending it to
-# supermox-origins would make dpkg see that conffile as locally modified on
-# every later supermox-ve upgrade in this VM.
-remote 'cat > /etc/apt/preferences.d/supermox-vm-version-pins' <<'PIN'
-Explanation: the pinned PXVIRT tree builds libpve-access-control 9.1.2, but the
- Proxmox repo's newest libpve-network-perl (1.6.8) requires libpve-access-control
- (>= 9.2.0). Hold the libpve-network-* packages at the release the pinned tree
- was cut with (1.6.7) so the locally built set stays self-consistent instead
- of half-upgraded. Re-derive this hold whenever upstream/pinned-commit.txt moves.
-Package: libpve-network-*
-Pin: version 1.6.7*
-Pin-Priority: 990
-PIN
+# No version holds (docs/notes/supermox-track-current-proxmox.md). The build VM
+# used to pin libpve-network-* at 1.6.7 because the pinned PXVIRT tree built
+# libpve-access-control 9.1.2 while the repo's 1.6.8 needed >= 9.2.0; the tree now
+# builds 9.2.x, and pve-manager 9.3.1 needs libpve-network-api-perl >= 1.6.11, so
+# the hold blocked its build dependencies. Drop the leftovers from older runs.
+remote 'rm -f /etc/apt/preferences.d/supermox-vm-version-pins'
 
 if ! remote 'bash -s' < "$remote_script"; then
   printf 'FAIL: apt repository setup (keyring, sources, pins, apt-get update)\n' >&2
@@ -134,12 +127,16 @@ else
   fail=1
 fi
 
+# pve-manager 9.3.1 depends on libpve-network-api-perl >= 1.6.11; the repo has to
+# offer that or its build deps cannot be installed.
 for pkg in libpve-network-perl libpve-network-api-perl; do
   pol="$(remote "apt-cache policy $pkg" 2>/dev/null || true)"
-  if printf '%s\n' "$pol" | grep -qE '^[[:space:]]*Candidate:[[:space:]]*1\.6\.7'; then
-    printf 'PASS: apt-cache policy %s candidate is the pinned-era 1.6.7\n' "$pkg"
+  cand="$(printf '%s\n' "$pol" | sed -n 's/^[[:space:]]*Candidate:[[:space:]]*//p')"
+  if [ -n "$cand" ] && [ "$cand" != "(none)" ] && \
+     remote "dpkg --compare-versions '$cand' ge '1.6.11'"; then
+    printf 'PASS: apt-cache policy %s candidate %s is new enough (>= 1.6.11)\n' "$pkg" "$cand"
   else
-    printf 'FAIL: apt-cache policy %s candidate is not 1.6.7*\n' "$pkg"
+    printf 'FAIL: apt-cache policy %s candidate (%s) is older than 1.6.11\n' "$pkg" "${cand:-none}"
     fail=1
   fi
 done

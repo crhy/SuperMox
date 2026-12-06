@@ -154,17 +154,16 @@ if grep -qE '^Package: .*(libsystemd0|libpam-systemd|systemd-standalone)' "$targ
   missing=1
 fi
 
-# The ISO install must not fail on the libpve-network-perl/libpve-access-control
-# version skew. The hold lives in the supermox-origins conffile, which the ISO
-# copies into config/archives before supermox-ve can be installed, so assert both
-# halves: the ISO copies that conffile, and the conffile it copies holds libpve-network-*
-# at 1.6.7.
+# The ISO needs the supermox-origins conffile's origin pins (-1 on download.proxmox.com
+# and on Devuan for everything we rebuild) before supermox-ve can be installed, so the
+# ISO copies it into config/archives. Assert the copy happens, and that the conffile it
+# copies carries no version hold (docs/notes/supermox-track-current-proxmox.md).
 if ! grep -qF -- 'cp -f "$repo_root/packaging/supermox-ve/etc/apt/preferences.d/supermox-origins" "$lb_dir/config/archives/supermox-origins.pref.chroot"' "$target"; then
-  echo "FAIL: $target does not copy the supermox-origins conffile (with the libpve-network version hold) into config/archives"
+  echo "FAIL: $target does not copy the supermox-origins conffile into config/archives"
   missing=1
 fi
-if ! grep -qE '^Pin: version 1\.6\.7\*\r?$' packaging/supermox-ve/etc/apt/preferences.d/supermox-origins; then
-  echo "FAIL: the supermox-origins conffile the ISO copies has no libpve-network 1.6.7 version hold"
+if grep -qE '^Pin: version ' packaging/supermox-ve/etc/apt/preferences.d/supermox-origins; then
+  echo "FAIL: the supermox-origins conffile the ISO copies holds a package version"
   missing=1
 fi
 
