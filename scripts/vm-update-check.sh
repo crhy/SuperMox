@@ -37,8 +37,7 @@
 # when a check fails.
 #
 # Usage: bash scripts/vm-update-check.sh
-# The report goes to stdout; the fleet task redirects it into
-# /home/rhy/strata-fleet/out/smx06-update-check.txt.
+# The report goes to stdout; redirect it to keep it.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"

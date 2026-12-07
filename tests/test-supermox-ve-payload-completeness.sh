@@ -42,7 +42,7 @@ init_scripts="config/init-scripts.txt"
 root="build/test-supermox-ve-payload-completeness"
 
 md_no_systemd="67e76a5b548b055fb8cd94b8705ac9b1"
-md_origins="574d1b95e1ba4c09f4f60ac5b04ce0f6"
+md_origins="3552f3dfd96a108f91c9b484357808a3"
 md_sources="004b0f530b4e87bc00d081f207b7930d"
 md_dpkg_cfg="eba8a6f2fe60f3db3299160167e363af"
 md_keyring="194f68fb4f2e9b5c824445952a2c4a57"
