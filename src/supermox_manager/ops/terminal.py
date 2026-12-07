@@ -132,6 +132,8 @@ class Session:
             try:
                 _, payload = self._ws.recv()
             except socket.timeout:
+                if self._stop.is_set():
+                    break  # closed while quiet: the reader must not outlive close()
                 continue  # quiet session: no message in flight
             except (websocket.WebSocketError, OSError):
                 break
