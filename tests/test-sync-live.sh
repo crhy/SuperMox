@@ -199,7 +199,9 @@ PY
 
 start_instance() {
   local node="$1" port="$2" endpoint="$3"
-  syncthing generate --home "$work/st/$node" --no-default-folder \
+  local flag=()
+  if syncthing generate --help | grep -q -e --no-default-folder; then flag=(--no-default-folder); fi
+  syncthing generate --home "$work/st/$node" "${flag[@]}" \
     >"$work/$node.generate.log" 2>&1
   prepare_config "$work/st/$node/config.xml" "$endpoint" "$port"
   syncthing serve --home "$work/st/$node" \

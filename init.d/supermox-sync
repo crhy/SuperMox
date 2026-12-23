@@ -56,16 +56,19 @@ syncthing_args() {
     # start-stop-daemon own the process instead of syncthing restarting itself;
     # --no-default-folder stops syncthing inventing a "default" share of the
     # user's home on first launch, which would collide with the home-<user>
-    # folder supermox-sync reconcile creates for the same path.
+    # folder supermox-sync reconcile creates for the same path. Syncthing 2
+    # never creates that share, dropped the option and refuses to start with it.
     # Kept in one function so tests/test-init-sync-flags.sh can run the exact
     # argv against the real binary.
     printf '%s\n' \
         serve \
         --no-browser \
         --no-restart \
-        --no-default-folder \
         --home "$1" \
         --gui-address "http://127.0.0.1:$2"
+    if "${SYNCTHING:-syncthing}" serve --help 2>/dev/null | grep -q -e --no-default-folder; then
+        printf '%s\n' --no-default-folder
+    fi
 }
 
 pid_file() {
