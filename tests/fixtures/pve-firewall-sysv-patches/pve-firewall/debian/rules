@@ -1,0 +1,13 @@
+
+
+
+
+
+
+	dh $@
+
+override_dh_installsystemd:
+	dh_installsystemd --name pvefw-logger pvefw-logger.service
+	dh_installsystemd --name pve-firewall --no-stop-on-upgrade --no-restart-after-upgrade pve-firewall.service
+
+override_dh_installinit:

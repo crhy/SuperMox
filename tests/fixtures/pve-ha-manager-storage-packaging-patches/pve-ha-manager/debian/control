@@ -1,0 +1,7 @@
+         pve-cluster (>= 3.0-17),
+         pve-container (>= 6.1.27),
+         qemu-server (>= 9.2.23),
+         systemd,
+         ${misc:Depends},
+         ${perl:Depends},
+         ${shlibs:Depends},

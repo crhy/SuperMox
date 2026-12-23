@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Print the binary package names SuperMox builds itself: every Package: line
-# in every debian/control under the patched upstream tree apply-patches.sh
-# produces (default build/patched; proxmox-perl-rs ships three debian/ dirs,
-# one per Rust/Perl sub-package). Sorted, deduplicated, one name per line.
+# in every debian/control AND debian/control.in under the patched upstream tree
+# apply-patches.sh produces (default build/patched; proxmox-perl-rs ships three
+# debian/ dirs, one per Rust/Perl sub-package). Some components (librados2-perl)
+# carry only a control.in template that debian/rules expands to debian/control
+# at build time, so scanning control alone would drop it from the pin. Sorted,
+# deduplicated, one name per line.
 #
 # The -1 stanza of packaging/supermox-ve/etc/apt/preferences.d/supermox-origins
 # must list exactly these names: tests/test-supermox-ve.sh runs this script
@@ -21,7 +24,7 @@ if [ ! -d "$dir" ]; then
   exit 2
 fi
 
-find "$dir" -name .git -prune -o -type f -path '*/debian/control' -print0 |
+find "$dir" -name .git -prune -o -type f \( -path '*/debian/control' -o -path '*/debian/control.in' \) -print0 |
   LC_ALL=C sort -z |
   xargs -0 -r awk '/^Package: /{print $2}' |
   LC_ALL=C sort -u

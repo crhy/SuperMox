@@ -1,3 +1,25 @@
+supermox-ve (0.1.27) unstable; urgency=medium
+
+  * apt channel: the SuperMox origin pin in etc/apt/preferences.d/supermox-origins
+    goes from 990 to 1001. apt_preferences(5) reads a priority of 990 as "install
+    even if it does not come from the target release, unless the installed version
+    is more recent", and only 1000 or more as unconditional, so at 990 the record
+    carries an escape hatch while above 1000 apt takes the SuperMox version
+    whatever its number -- an installed node then receives SuperMox updates from
+    scripts/build-apt-repo.sh's repository no matter what any other repository
+    publishes under the same package name. No numeric version hold is added
+    (docs/notes/supermox-track-current-proxmox.md); the Pin: version * blocks in
+    etc/apt/preferences.d/supermox-no-systemd are unchanged and remain how
+    systemd packages are refused. tests/test-apt-pins.sh now asserts the SuperMox
+    suite's priority is above 1000 rather than equal to 990.
+  * the -1 stanza of the same file names every binary package SuperMox rebuilds
+    from patches/, and scripts/supermox-pin-packages.sh now also reads
+    debian/control.in, so librados2-perl -- which ships only a control.in template
+    that debian/rules expands into debian/control at build time -- is pinned out
+    of Proxmox's repository like the other forty names.
+
+ -- SuperMox <noreply@supermox.me>  Sun, 06 Dec 2026 08:29:11 -0800
+
 supermox-ve (0.1.26) unstable; urgency=medium
 
   * apt channel: the source and the key now point at SuperMox's own repository.

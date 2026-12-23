@@ -1,0 +1,6 @@
+usr/share/man/man1/rrdtutorial.1
+usr/share/man/man1/rrdupdate.1
+usr/share/man/man1/rrdxport.1
+usr/share/man/man3/librrd.3
+usr/share/rrdtool/examples/*.cgi usr/share/doc/rrdtool/examples/
+usr/share/rrdtool/examples/*.pl usr/share/doc/rrdtool/examples/

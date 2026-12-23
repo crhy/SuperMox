@@ -387,7 +387,12 @@ def _load_nonces(data: dict, now: int = None) -> dict:
     seen = {}
     for nonce_b64, t in (data.get("nonces") or {}).items():
         try:
-            nonce = _b64d(nonce_b64)
+            # validate=True: plain b64decode silently drops non-alphabet
+            # characters, so "!!!" used to load as an EMPTY nonce instead of
+            # being skipped as malformed (found by tests/py/test_state_
+            # persistence_guard.py on strata/f494 tip b833238). binascii.Error
+            # is a ValueError, so the except below already covers it.
+            nonce = base64.b64decode(nonce_b64, validate=True)
             t = int(t)
         except (ValueError, TypeError):
             continue
