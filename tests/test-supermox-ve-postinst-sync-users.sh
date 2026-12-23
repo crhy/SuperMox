@@ -49,7 +49,7 @@ bin_sync="bin/supermox-sync"
 root="build/test-supermox-ve-postinst-sync-users"
 
 md_postinst="da51a19869db75d7938731ece904a254"
-md_init_sync="0328bb904262621a5824484c3e7b50ff"
+md_init_sync="3b8b74d040dcac314eead70bac799de9"
 md_bin_sync="6403aadee1d8f2b1c075f2c7162413b9"
 md_sync_users="473b7273cc04033b809f07225293c88e"
 
