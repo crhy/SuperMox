@@ -47,7 +47,11 @@ class Geometry(unittest.TestCase):
         # copy_path(); nothing is ever rendered to a display.
         self.surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 10, 10)
         self.ctx = cairo.Context(self.surface)
-        self.chart = graphs.Chart("t")     # Chart is a Gtk.DrawingArea; headless
+        # Chart is a Gtk.DrawingArea; __init__ builds a GtkStyleContext, which
+        # aborts without a display. The geometry helpers under test are pure math
+        # + cairo path building, so an uninitialised instance exercises the real
+        # methods with no display and no core dump.
+        self.chart = graphs.Chart.__new__(graphs.Chart)
 
     def read_path(self):
         return [(OPERATORS.get(kind, kind), tuple(points))
@@ -105,12 +109,12 @@ class X(unittest.TestCase):
                          [0.0, 25.0, 100.0])
 
     def test_same_on_a_real_instance(self):
-        self.assertEqual(graphs.Chart("t")._x(25, 0.0, 100.0, 100, 0), 25.0)
+        self.assertEqual(graphs.Chart.__new__(graphs.Chart)._x(25, 0.0, 100.0, 100, 0), 25.0)
 
 
 class Y(unittest.TestCase):
     def setUp(self):
-        self.chart = graphs.Chart("t")
+        self.chart = graphs.Chart.__new__(graphs.Chart)
 
     def test_peak_sits_at_the_top(self):
         self.assertEqual(self.chart._y(10, 0.0, 100.0, 10), 0.0)

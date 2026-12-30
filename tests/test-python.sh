@@ -9,6 +9,13 @@ cd "$(dirname "$0")/.."
 # tests/py/test_manager_websocket.py _EchoServer); alone it has passed every
 # run. Every module still runs; none is skipped.
 #
+# test_graphs_geometry_guard runs in its own process too: it imports gi and
+# cairo at module level (supermox_manager.pages.graphs pulls GTK via gi), and
+# inside the shared unittest process that leaves 'gi'/'cairo' in sys.modules and
+# breaks test_manager_pin.GuiCompilesTests' no-GUI-libraries pin. Alone it needs
+# no display (Chart is built via __new__, no GtkStyleContext). Every module still
+# runs; none is skipped.
+#
 # The pytest-style guards run under pytest, also apart from the shared unittest
 # process: unittest silently collects only TestCase classes, so their bare test
 # functions never ran there, and test_backups_formatters_guard imports
@@ -26,9 +33,10 @@ while IFS= read -r base; do
     mods+=("$base")
   fi
 done < <(find tests/py -maxdepth 1 -name 'test_*.py' ! -name 'test_manager_websocket.py' \
-  -printf '%f\n' | sed 's/\.py$//' | LC_ALL=C sort)
+  ! -name 'test_graphs_geometry_guard.py' -printf '%f\n' | sed 's/\.py$//' | LC_ALL=C sort)
 PYTHONPATH=src:tests/py python3 -W error::ResourceWarning -m unittest -v "${mods[@]}"
 PYTHONPATH=src:tests/py python3 -W error::ResourceWarning -m unittest -v test_manager_websocket
+PYTHONPATH=src:tests/py python3 -W error::ResourceWarning -m unittest -v test_graphs_geometry_guard
 if [ "${#pytest_mods[@]}" -gt 0 ]; then
   PYTHONPATH=src:tests/py python3 -m pytest -q "${pytest_mods[@]}"
 fi
