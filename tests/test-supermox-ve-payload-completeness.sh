@@ -42,11 +42,11 @@ init_scripts="config/init-scripts.txt"
 root="build/test-supermox-ve-payload-completeness"
 
 md_no_systemd="67e76a5b548b055fb8cd94b8705ac9b1"
-md_origins="3552f3dfd96a108f91c9b484357808a3"
+md_origins="dcd6ea7dbee1e696e3f74413f62ed9bb"
 md_sources="004b0f530b4e87bc00d081f207b7930d"
 md_dpkg_cfg="eba8a6f2fe60f3db3299160167e363af"
 md_keyring="194f68fb4f2e9b5c824445952a2c4a57"
-md_rules="ee9d6aed7c456d62e6e3c881d79bfe6d"
+md_rules="7768695ae54264e67c1e5d731abd31de"
 md_conffiles="ef2592e3c46c5153193b8b4314444790"
 
 # The EXACT payload file set, paths relative to the package source root.
