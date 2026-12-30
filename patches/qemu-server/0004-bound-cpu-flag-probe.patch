@@ -14,14 +14,12 @@ diff -ruN orig/src/PVE/QemuServer.pm new/src/PVE/QemuServer.pm
  sub query_supported_cpu_flags {
      my ($arch) = @_;
  
-@@ -3025,19 +3031,75 @@
+@@ -3024,20 +3030,84 @@
+             push @$cmd, '-cpu', 'host';
          }
  
-         my $rc = run_command($cmd, noerr => 1, quiet => 0);
+-        my $rc = run_command($cmd, noerr => 1, quiet => 0);
 -        die "QEMU flag querying VM exited with code " . $rc if $rc;
- 
--        my $model = { name => $kvm ? 'host' : 'max' };
--        $model->{props} = { 'hv-passthrough' => JSON::true } if $kvm && $arch eq 'x86_64';
 +        # SuperMox #12: the probe VM must never outlive this call, and the QMP
 +        # query must never wait without a bound. On the first boot after a fresh
 +        # install the throwaway vmid -1 QEMU never answers on its QMP socket (our
@@ -43,7 +41,9 @@ diff -ruN orig/src/PVE/QemuServer.pm new/src/PVE/QemuServer.pm
 +                close($pf);
 +                $pid = $1 if defined($line) && $line =~ m/^(\d+)$/;
 +            }
-+
+ 
+-        my $model = { name => $kvm ? 'host' : 'max' };
+-        $model->{props} = { 'hv-passthrough' => JSON::true } if $kvm && $arch eq 'x86_64';
 +            # only kill what is actually running, a recycled pid must not be hit
 +            if (defined($pid) && PVE::ProcFSTools::check_process_running($pid)) {
 +                warn "warning: CPU flag probe VM (pid $pid) still running -"
@@ -71,6 +71,16 @@ diff -ruN orig/src/PVE/QemuServer.pm new/src/PVE/QemuServer.pm
 +        };
  
          eval {
++            # SuperMox #12: the probe's stderr goes to /dev/null. With
++            # pve-qemu-kvm 11.1, -daemonize keeps the daemonized child's stderr
++            # open, so run_command never saw EOF and BOTH probes (tcg and kvm)
++            # hit the timeout on every try: pvestatd then stalled 60 s every
++            # 120 s, node updates arrived further apart than the RRD heartbeat
++            # and the node's history held no samples at all. The start is bounded
++            # by the same named timeout as the QMP query, and a start error is
++            # captured by the eval so the teardown below still runs on it.
++            my $rc = run_command(['/bin/sh', '-c', 'exec "$@" 2>/dev/null', 'sh', @$cmd],
++                noerr => 1, quiet => 0, timeout => $CPU_FLAG_PROBE_TIMEOUT);
 +            die "QEMU flag querying VM exited with code " . $rc if $rc;
 +
 +            my $model = { name => $kvm ? 'host' : 'max' };
@@ -93,7 +103,7 @@ diff -ruN orig/src/PVE/QemuServer.pm new/src/PVE/QemuServer.pm
              my $props = $cmd_result->{model}->{props};
              foreach my $prop (keys %$props) {
                  next if $props->{$prop} ne JSON::true;
-@@ -3048,7 +3110,10 @@
+@@ -3048,7 +3118,10 @@
          };
          my $err = $@;
  

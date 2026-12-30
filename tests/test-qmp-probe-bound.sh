@@ -102,12 +102,22 @@ else
   fail=1
 fi
 
-# the QEMU exit code must be checked inside the guarded block, so a failed
-# startup also reaches the teardown instead of dying before it
-rc_line="$(line_of '^ *my \$rc = run_command\(\$cmd, noerr => 1, quiet => 0\);$')"
+# the probe START must be bounded too: run_command reads the child's stdout and
+# stderr until EOF, and with pve-qemu-kvm 11.1 -daemonize keeps the daemonized
+# child's stderr open, so an unbounded start is what left pvestatd in select()
+check_file "the probe starts through a wrapper that puts its stderr on /dev/null" \
+  -F 'exec "$@" 2>/dev/null'
+rc_line="$(line_of '^ *my \$rc = run_command\(')"
+to_line="$(line_of '^ *noerr => 1, quiet => 0, timeout => \$CPU_FLAG_PROBE_TIMEOUT\);$')"
 die_rc_line="$(line_of '^ *die "QEMU flag querying VM exited with code " \. \$rc if \$rc;$')"
-if [ -z "$rc_line" ] || [ -z "$die_rc_line" ] || ! [ "$rc_line" -lt "$die_rc_line" ]; then
-  echo "FAIL: the QEMU exit code check is not guarded ahead of the teardown"
+eval_line="$(line_of '^ *eval \{$')"
+if [ -z "$rc_line" ] || [ -z "$to_line" ] || [ -z "$die_rc_line" ] || [ -z "$eval_line" ]; then
+  echo "FAIL: could not locate the bounded probe start markers"
+  fail=1
+elif ! [ "$eval_line" -lt "$rc_line" ] || ! [ "$rc_line" -lt "$to_line" ] || \
+     ! [ "$to_line" -lt "$die_rc_line" ]; then
+  echo "FAIL: the probe start is not bounded inside the guarded block" \
+       "(eval=$eval_line run=$rc_line timeout=$to_line die_rc=$die_rc_line)"
   fail=1
 fi
 

@@ -30,11 +30,21 @@ class FakeSock:
 
     ``events`` (shared with the fake lock) appends ``"sendall"`` when
     ``sendall`` runs, so the order of lock and write can be checked.
+
+    ``fileno`` and ``getpeername`` exist because the real ``WebSocket``
+    constructor asks them (``_describe``); a real unconnected socket
+    answers with an fd number and an ``OSError``.
     """
 
     def __init__(self, events=None):
         self.sent = []
         self._events = events
+
+    def fileno(self):
+        return 7
+
+    def getpeername(self):
+        raise OSError
 
     def recv(self, count):
         return b""
