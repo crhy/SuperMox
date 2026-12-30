@@ -30,7 +30,10 @@ name if it slips past its month.
 - `build/` — git-ignored scratch and temporary files. Never use `/tmp` for temp files.
 
 ## Licensing
-PXVIRT/Proxmox code is AGPLv3 and stays AGPLv3; keep upstream copyright notices intact.
+SuperMox's own files (scripts, branding, the manager, docs, and the packaging of our own
+packages) are the rhY License 1.0, SPDX-style `LicenseRef-rhY-1.0 OR GPL-3.0-or-later`
+(see `LICENSE`). PXVIRT/Proxmox code is AGPLv3 and stays AGPLv3; keep upstream copyright
+notices intact; the AGPL text is in `LICENSES/agpl-3.0.txt`.
 LineageOS parts are Apache-2.0/GPL; keep their notices. Never use the "Proxmox" name or
 logo for our branding — it is a trademark.
 

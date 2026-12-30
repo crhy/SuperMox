@@ -105,7 +105,7 @@ after 180 s with no `CORE_DONE` from the joiner. Unit tests cover both paths; th
 
 Not ready yet (open issues):
 
-- The licence is settled (AGPL v3 or later, see `LICENSE` and the `## License`
+- The licence is settled (rhY License 1.0, see `LICENSE` and the `## License`
   section below); closing [#5](https://github.com/crhy/SuperMox/issues/5) is a
   human decision on crhy's side, not missing work here.
 - arm64 and other architectures unverified ([#6](https://github.com/crhy/SuperMox/issues/6)).
@@ -177,7 +177,10 @@ SuperMox will be 100% open source: anyone can submit upgrades from anywhere in t
 
 ## License
 
-SuperMox is licensed under the GNU Affero General Public License, version 3 or later
-(SPDX identifier `AGPL-3.0-or-later`), the same license as the PXVIRT / Proxmox VE
-code it is derived from; see [LICENSE](LICENSE). This matches the
-`License: AGPL-3.0-or-later` lines in the packaging/*/debian/copyright files.
+SuperMox is licensed under the rhY License 1.0 (SPDX-style identifier
+`LicenseRef-rhY-1.0 OR GPL-3.0-or-later`); see [LICENSE](LICENSE). Files derived
+from the PXVIRT / Proxmox VE code keep their AGPL-3.0-or-later licence: the
+patches under `patches/`, the vendored `proxmox-systemd` crate, the recoloured
+widget theme, and the `supermox-ve` and `supermox-dhcp-client` packages. Their
+copyright notices stay; the AGPL text is in
+[LICENSES/agpl-3.0.txt](LICENSES/agpl-3.0.txt).
