@@ -3,9 +3,15 @@ Upstream-Name: supermox-ui
 Upstream-Contact: SuperMox <noreply@supermox.me>
 Source: https://git.supermox.me/supermox
 
-Files: *
-Copyright: SuperMox contributors
+Files: themes/*
+Copyright: Proxmox Server Solutions GmbH (theme-proxmox-dark.css) and
+ SuperMox contributors (colour palette)
 License: AGPL-3.0-or-later
+ The dark theme CSS is a recolour of proxmox-widget-toolkit's
+ theme-proxmox-dark.css (upstream PXVIRT, AGPLv3); selectors, layout and
+ behaviour are upstream's, every colour value is replaced with the SuperMox
+ palette. It keeps the upstream licence.
+ .
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU Affero General Public License as published by the Free
  Software Foundation, either version 3 of the License, or (at your option) any
@@ -18,6 +24,18 @@ License: AGPL-3.0-or-later
  .
  You should have received a copy of the GNU Affero General Public License along
  with this program. If not, see <https://www.gnu.org/licenses/>.
-Comment: Our own packaging and branding assets. The dark theme CSS is a
- recolour of the widget toolkit theme (upstream PXVIRT, AGPLv3); SuperMox
- is a fork of PXVIRT (AGPLv3) and our additions are AGPLv3 as well.
+
+Files: debian/*
+Copyright: SuperMox contributors
+License: LicenseRef-rhY-1.0 OR GPL-3.0-or-later
+ rhY License 1.0: use, copy, change and share this work for any purpose; if you
+ share it or a version of it over a network you must give the complete source of
+ your version at no charge, under the same license; no locks; keep the credit;
+ breaking the terms ends your rights until you fix it within 30 days; no
+ warranty. The full text is the repository LICENSE file.
+ .
+ Fallback: GNU General Public License, version 3 or (at your option) any later
+ version, <https://www.gnu.org/licenses/gpl-3.0.html>.
+Comment: Our own packaging and branding assets. The logo and favicon PNGs are
+ rendered from the SuperMox symbol SVG (website/assets/supermox-symbol.svg),
+ written for SuperMox alone; the theme CSS keeps the upstream PXVIRT licence.

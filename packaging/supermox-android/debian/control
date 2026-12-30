@@ -8,6 +8,7 @@ Rules-Requires-Root: no
 
 Package: supermox-android
 Architecture: all
+License: LicenseRef-rhY-1.0 OR GPL-3.0-or-later
 Depends: supermox-ve,
          waydroid (>= 1.6.3),
          ${misc:Depends}
