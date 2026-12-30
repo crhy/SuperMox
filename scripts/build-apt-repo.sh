@@ -56,15 +56,24 @@ gpg --batch --list-secret-keys "$SIGNING_KEY" >/dev/null ||
 
 pool_root="$APT_REPO_DIR/pool/$COMP"
 dist_root="$APT_REPO_DIR/dists/$DIST"
-mkdir -p "$pool_root" "$dist_root/$COMP"
+mkdir -p "$pool_root" "$dist_root"
 
 work=$(mktemp -d "$repo_root/build/apt-repo.XXXXXX")
-cleanup() { rm -rf -- "$work"; }
+stage=""
+cleanup() { rm -rf -- "$work"; [ -n "$stage" ] && rm -rf -- "$stage" || true; }
 trap cleanup EXIT HUP INT TERM
 mkdir -p "$work/verify-key"
 chmod 0700 "$work/verify-key"
+# Remove staging dirs left behind by a previous run killed before the switch.
+shopt -s nullglob
+for d in "$APT_REPO_DIR"/.supermox-stage.*; do rm -rf "$d"; done
+shopt -u nullglob
 
-# --- Select the newest version of each package (build-iso.sh rules) ----------
+# --- Select the newest version of each (package, architecture) -------------
+# Each architecture is preserved on its own: foo 1.0 amd64 and foo 1.0 arm64
+# are two candidates, not one. Keying the newest version by package name alone
+# (the old rule) let an amd64 .deb shadow an arm64 .deb of the same package and
+# version, so an arm64-only client resolved nothing.
 declare -A best_ver=()
 declare -A best_file=()
 declare -A managed=()
@@ -91,9 +100,10 @@ for f in "$DEB_DIR"/*.deb; do
       ;;
   esac
   managed["$name"]=1
-  if [ -z "${best_ver[$name]:-}" ] || dpkg --compare-versions "$ver" gt "${best_ver[$name]}"; then
-    best_ver["$name"]="$ver"
-    best_file["$name"]="$f"
+  key="$name|$arch_f"
+  if [ -z "${best_ver[$key]:-}" ] || dpkg --compare-versions "$ver" gt "${best_ver[$key]}"; then
+    best_ver["$key"]="$ver"
+    best_file["$key"]="$f"
   fi
 done
 shopt -u nullglob
@@ -102,24 +112,60 @@ if [ "${#managed[@]}" -eq 0 ]; then
   die "no SuperMox .debs found in $DEB_DIR"
 fi
 
-# --- Stage into pool/main/<first letter>/<package>/ ------------------------
-# Remove every older version of each package we manage from its pool dir first,
-# then copy in the newest, so the pool holds exactly one version per package.
-for name in "${!managed[@]}"; do
+# --- Stage the newest .deb of each (package, architecture) into pool/main ---
+# Copy without removing anything yet: the publication still on disk references
+# its own .debs, so a run killed before the metadata switch must leave the old
+# snapshot complete. Older versions of a (package, architecture) we republish
+# are removed only after the switch (see below), so the old snapshot's files
+# stay reachable until the new metadata is live.
+for key in "${!best_file[@]}"; do
+  name="${key%|*}"
   letter="${name:0:1}"
   pkg_dir="$pool_root/$letter/$name"
   mkdir -p "$pkg_dir"
-  rm -f "$pkg_dir"/*.deb 2>/dev/null || true
-done
-for name in "${!best_file[@]}"; do
-  letter="${name:0:1}"
-  cp "${best_file[$name]}" "$pool_root/$letter/$name/"
+  cp "${best_file[$key]}" "$pkg_dir/"
 done
 
 # --- Generate Packages indexes (Filename relative to the repository root) ---
 # apt-ftparchive run from the repository root over pool/main already yields
 # Filename: pool/main/... paths, which is what apt resolves downloads from.
-(cd "$APT_REPO_DIR" && apt-ftparchive packages "pool/$COMP") > "$work/Packages"
+# The pool now holds both the old and the new .deb of a republished
+# (package, architecture) pair, so the combined index would list two versions;
+# the filter below keeps exactly the newest .deb we copied for each such pair
+# and leaves untouched pairs and unmanaged packages as they are.
+(cd "$APT_REPO_DIR" && apt-ftparchive packages "pool/$COMP") > "$work/Packages.raw"
+
+keep="$work/keep"
+: >"$keep"
+for key in "${!best_file[@]}"; do
+  name="${key%|*}"
+  letter="${name:0:1}"
+  printf '%s\t%s\n' "$key" "pool/$COMP/$letter/$name/${best_file[$key]##*/}" >>"$keep"
+done
+awk -v keepfile="$keep" '
+  BEGIN {
+    ORS = "\n\n"
+    RS = "\n"
+    while ((getline line < keepfile) > 0) {
+      split(line, a, "\t")
+      keep[a[1]] = a[2]
+    }
+    close(keepfile)
+    RS = ""
+  }
+  {
+    pkg = ""; arch = ""; fn = ""
+    n = split($0, lines, "\n")
+    for (i = 1; i <= n; i++) {
+      if (lines[i] ~ /^Package: /) pkg = substr(lines[i], 10)
+      else if (lines[i] ~ /^Architecture: /) arch = substr(lines[i], 15)
+      else if (lines[i] ~ /^Filename: /) fn = substr(lines[i], 11)
+    }
+    key = pkg "|" arch
+    if ((key in keep) && fn != keep[key]) next
+    print $0
+  }
+' "$work/Packages.raw" > "$work/Packages"
 
 # Build the index in a clean metadata tree (like .strata/ref/build-apt-repo.sh):
 # apt-ftparchive release must see only the component index files, so its
@@ -162,13 +208,49 @@ gpg --batch --homedir "$work/verify-key" --no-default-keyring \
   --keyring "$KEYRING" --verify "$work/InRelease" >/dev/null ||
   die "InRelease does not verify against the shipped keyring"
 
-# Publish: copy the fresh indexes and signatures into the repository tree.
+# --- Switch metadata atomically --------------------------------------------
+# Stage the whole new suite tree, then swap it into dists/<suite> with two
+# renames. A reader interrupted before the switch sees the complete old
+# snapshot (old metadata + old .debs, both untouched); one interrupted after
+# sees the complete new snapshot. The neither-window between the two renames is
+# two syscalls wide.
+stage="$APT_REPO_DIR/.supermox-stage.$$"
+rm -rf "$stage" "$dist_root.old"
+mkdir -p "$stage/$DIST/$COMP/binary-amd64" \
+         "$stage/$DIST/$COMP/binary-arm64" \
+         "$stage/$DIST/$COMP/binary-all"
 for arch in amd64 arm64 all; do
-  mkdir -p "$dist_root/$COMP/binary-$arch"
   cp "$metadata/$COMP/binary-$arch/Packages" \
      "$metadata/$COMP/binary-$arch/Packages.gz" \
-     "$dist_root/$COMP/binary-$arch/"
+     "$stage/$DIST/$COMP/binary-$arch/"
 done
-cp "$work/Release" "$work/Release.gpg" "$work/InRelease" "$dist_root/"
+cp "$work/Release" "$work/Release.gpg" "$work/InRelease" "$stage/$DIST/"
+
+if [ -n "${SUPERMOX_APT_REPO_PRE_SWITCH_CMD:-}" ]; then
+  bash -c "$SUPERMOX_APT_REPO_PRE_SWITCH_CMD"
+fi
+
+mv "$dist_root" "$dist_root.old"
+mv "$stage/$DIST" "$dist_root"
+rm -rf "$stage" "$dist_root.old"
+
+# --- Remove older versions of each republished (package, architecture) ------
+# The new metadata is now live, so the pool's old .debs of a republished
+# (package, architecture) are unreferenced; drop them so the pool holds exactly
+# one version per (package, architecture) we publish. Architectures we did not
+# republish keep their .deb.
+for key in "${!best_file[@]}"; do
+  name="${key%|*}"
+  arch="${key#*|}"
+  letter="${name:0:1}"
+  pkg_dir="$pool_root/$letter/$name"
+  newbase="${best_file[$key]##*/}"
+  shopt -s nullglob
+  for f in "$pkg_dir/${name}_"*"_${arch}.deb"; do
+    [ "${f##*/}" = "$newbase" ] && continue
+    rm -f "$f"
+  done
+  shopt -u nullglob
+done
 
 echo "Published ${#managed[@]} package(s) from $DEB_DIR into $dist_root"
