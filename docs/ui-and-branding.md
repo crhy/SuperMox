@@ -16,7 +16,8 @@ there. `scripts/branding-assets.sh` exports the PNG sizes that tools need (favic
 background 1920x1080) from the SVG with `rsvg-convert`, so nobody keeps second copies by hand.
 
 "Proxmox" is a trademark, so SuperMox's own pages and titles never use the name or logo. Where the code comes from Proxmox
-VE, the about dialog and the docs say "based on Proxmox VE (AGPL-3.0)", and every upstream copyright notice stays.
+VE, the docs say "based on Proxmox VE (AGPL-3.0)", every upstream copyright notice stays, and the about dialog names
+SuperMox's own licence (rhY License 1.0) next to that lineage line.
 
 ## Phase 1: dark SuperMox theme as the default (small, low risk)
 

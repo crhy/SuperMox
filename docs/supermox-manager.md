@@ -140,7 +140,7 @@ server-side, not client-side: starting a VM fails in `qemu-server`'s own
 and starting a container fails on a missing `bridge` in the test image. WebKit console
 workflows are not covered.
 
-The client is AGPLv3. The complete license is in
-`src/supermox_manager/COPYING` and is included in the package. SuperMox's
-upstream lineage is PXVIRT/Proxmox VE; upstream trademarks are not used as the
-application's branding.
+The client is rhY License 1.0 (`LicenseRef-rhY-1.0 OR GPL-3.0-or-later`). The
+complete license is in `src/supermox_manager/COPYING` and is included in the
+package. SuperMox's upstream lineage is PXVIRT/Proxmox VE (AGPL-3.0); upstream
+trademarks are not used as the application's branding.
