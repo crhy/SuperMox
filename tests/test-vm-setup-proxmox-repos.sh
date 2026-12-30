@@ -6,7 +6,7 @@ set -euo pipefail
 # prints 0: this script has no test on any ref, so this is a fresh contract
 # test, not a re-guard. It pins the contracts read from the script source
 # (scripts/vm-setup-proxmox-repos.sh is NOT edited; its md5
-# 5c5eafb3300adf489402fc151ba89c15 is re-checked at the end):
+# df79e044baebf01706c9191e3c1c8e19 is re-checked at the end):
 #   (A) missing sshpass -> "ERROR: sshpass is not installed" exit 1, fires
 #       BEFORE the ssh wait loop (the stub is never reached);
 #   (B) missing pin_file (packaging/supermox-ve/etc/apt/preferences.d/
@@ -59,7 +59,7 @@ checkout="$PWD"
 
 SCRIPT="scripts/vm-setup-proxmox-repos.sh"
 PINFILE="packaging/supermox-ve/etc/apt/preferences.d/supermox-origins"
-MD5_EXPECTED="5c5eafb3300adf489402fc151ba89c15"
+MD5_EXPECTED="df79e044baebf01706c9191e3c1c8e19"
 
 root="build/test-vm-setup-proxmox-repos"
 
@@ -110,7 +110,7 @@ case "$cmd" in
   true)
     exit 0
     ;;
-  "install -m 0644 /dev/stdin /etc/apt/preferences.d/supermox-origins")
+  "install -d /etc/apt/preferences.d && install -m 0644 /dev/stdin /etc/apt/preferences.d/supermox-origins")
     cat >"$STUB_DIR/payload-supermox-origins"
     exit 0
     ;;
@@ -291,7 +291,7 @@ else
 fi
 logc="$stubc/remote.log"
 n_true=$(line_of "$logc" "=== true")
-n_origins=$(line_of "$logc" "=== install -m 0644 /dev/stdin /etc/apt/preferences.d/supermox-origins")
+n_origins=$(line_of "$logc" "=== install -d /etc/apt/preferences.d && install -m 0644 /dev/stdin /etc/apt/preferences.d/supermox-origins")
 n_verpins=$(line_of "$logc" "=== rm -f /etc/apt/preferences.d/supermox-vm-version-pins")
 n_setup=$(line_of "$logc" "=== bash -s")
 n_pol=$(line_of "$logc" "=== apt-cache policy systemd")

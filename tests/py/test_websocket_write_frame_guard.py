@@ -39,6 +39,14 @@ class FakeSock:
     def recv(self, count):
         return b""
 
+    def fileno(self):
+        # _describe() reads the fd for its debug line; a fixed number keeps
+        # the guard's output stable and unrelated to the runner's real fds.
+        return 7
+
+    def getpeername(self):
+        return ("127.0.0.1", 9)
+
     def sendall(self, data):
         self.sent.append(data)
         if self._events is not None:

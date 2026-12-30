@@ -24,3 +24,26 @@ tests/test-dhcp-one-path.sh  # same negative assertion as test-dhcp-client-port.
 tests/test-supermox-dhcp-client.sh  # same negative assertion as test-dhcp-client-port.sh, for the shipped adapter
 tests/test-supermox-hosts.sh  # asserts scripts/supermox-hosts writes no systemctl/sd_notify/journalctl
 tests/test-supermox-logpipe.sh  # asserts scripts/supermox-logpipe runs no systemctl
+# The patch-guard fixtures are copies of upstream files (the ones the patches in
+# patches/<component>/ rewrite), so they carry the very lines our patches remove.
+tests/fixtures/*  # copies of the upstream files our patches rewrite, so they carry the systemctl/dh_installsystemd lines the patches remove
+# The same absence-of-systemd guards, added by the merges that brought the f0xx/
+# smx0x lines onto master: each names systemctl/libsystemd/dh_installsystemd only
+# in the assertion that proves its patch or package keeps them out.
+tests/test-apt-pins.sh  # asserts the apt pins keep systemd out at -1 and name no version hold
+tests/test-inventory-systemd-guard.sh  # guards scripts/inventory-systemd.sh, whose job is to report systemd packages
+tests/test-join-e2e-net-functions.sh  # asserts the join protocol's net helpers start no systemd service
+tests/test-pkg-librust-proxmox-systemd-dev.sh  # guards the packaging of the crate whose name contains systemd
+tests/test-pve-cluster-packaging-patches.sh  # asserts pve-cluster's patches convert dh_installsystemd to invoke-rc.d
+tests/test-pve-cluster-sysvservice-callers.sh  # asserts pve-cluster calls pvesysvservice, never systemctl
+tests/test-pve-common-sysv-patches.sh  # asserts pve-common's patches drop .journald() and the systemd bootstrap
+tests/test-pve-container-sysv-patches.sh  # asserts pve-container's patches convert its units to sysvinit
+tests/test-pve-daily-update-cron.sh  # asserts the daily update cron runs no systemctl restart
+tests/test-pve-firewall-sysv-patches.sh  # asserts pve-firewall's patches convert its units to sysvinit
+tests/test-pve-ha-manager-storage-packaging-patches.sh  # asserts pve-ha-manager's packaging patches drop dh_installsystemd
+tests/test-pve-manager-sysv-patches.sh  # asserts pve-manager's patches convert its units and pveupdate to sysvinit
+tests/test-rrdtool-sysvinit-rados-patches.sh  # asserts the rrdtool fork's patches remove the rrdcached systemd unit
+tests/test-supermox-onion-setup.sh  # asserts scripts/supermox-onion-setup.sh starts no systemd timer
+tests/test-systemd-image-allowlist-content.sh  # pins the deb-scan allowlist, whose entries are systemd package names
+tests/test-systemd-source-allowlist.sh  # pins the source-scan allowlist, whose entries are systemd paths
+tests/test-tmpfiles-shim-full-contract.sh  # guards the tmpfiles.d shim that replaces systemd-tmpfiles

@@ -102,6 +102,54 @@ for c in sh cat rm sleep grep tr chmod pgrep pkill start-stop-daemon logger \
     ln -s "$p" "$tmp/tools/$c"
   fi
 done
+# start-stop-daemon is not installed on a SuperMox build node (dpkg ships no
+# such binary here), so the symlink above finds nothing: plant enough of
+# --start/--background/--make-pidfile/--stop for the init script, the same
+# stand-in tests/test-init-waydroid.sh uses.
+if [ ! -e "$tmp/tools/start-stop-daemon" ]; then
+  cat >"$tmp/tools/start-stop-daemon" <<'EOF'
+#!/bin/bash
+action=""
+pidfile=""
+exec_path=""
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --start) action=start; shift ;;
+    --stop) action=stop; shift ;;
+    --pidfile) pidfile="$2"; shift 2 ;;
+    --exec) exec_path="$2"; shift 2 ;;
+    --retry=*|--user=*|--signal=*) shift ;;
+    --background|--make-pidfile|--quiet) shift ;;
+    --) shift; args=("$@"); break ;;
+    *) shift ;;
+  esac
+done
+case "$action" in
+  start)
+    [ -n "$exec_path" ] || exit 2
+    "$exec_path" "${args[@]}" >/dev/null 2>&1 &
+    printf '%s\n' "$!" >"$pidfile"
+    exit 0
+    ;;
+  stop)
+    [ -f "$pidfile" ] || exit 0
+    pid=$(cat "$pidfile")
+    kill -TERM "$pid" 2>/dev/null || exit 1
+    for _ in 1 2 3 4 5; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill -KILL "$pid" 2>/dev/null || true
+    rm -f "$pidfile"
+    exit 0
+    ;;
+esac
+exit 0
+EOF
+  chmod +x "$tmp/tools/start-stop-daemon"
+  cp "$tmp/tools/start-stop-daemon" "$tmp/bin/start-stop-daemon"
+fi
 if [ ! -e "$tmp/tools/start-stop-daemon" ] || [ ! -e "$tmp/tools/sh" ]; then
   echo "FAIL: cannot build the sandbox PATH (sh or start-stop-daemon missing)"
   exit 1

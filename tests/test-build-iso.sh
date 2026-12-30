@@ -19,7 +19,24 @@ if [ ! -f "$target" ]; then
   exit 1
 fi
 
-out="$(bash "$target" --dry-run)"
+# A real supermox-ve deb, so the main --dry-run stages one: a fresh clone has
+# no SUPERMOX_DEBS_DIR (vm-build-pkg.sh has not run), and stage_debs then
+# stages nothing and prints no packages.chroot line. The marker run below still
+# proves the directory comes from the documented env var, not a hard-coded path.
+real_dir="$PWD/build/test-iso-debs-real"
+rm -rf "$real_dir" "$PWD/build/test-iso-debs-real-src"
+mkdir -p "$real_dir" "$PWD/build/test-iso-debs-real-src/DEBIAN"
+{
+  printf 'Package: supermox-ve\n'
+  printf 'Version: 9.2.24+supermox2\n'
+  printf 'Architecture: all\n'
+  printf 'Maintainer: SuperMox test <noreply@supermox.me>\n'
+  printf 'Description: real-shaped package for the ISO staging test\n'
+} > "$PWD/build/test-iso-debs-real-src/DEBIAN/control"
+dpkg-deb --build --root-owner-group "$PWD/build/test-iso-debs-real-src" \
+  "$real_dir/supermox-ve_9.2.24+supermox2_all.deb" >/dev/null
+
+out="$(SUPERMOX_DEBS_DIR="$real_dir" bash "$target" --dry-run)"
 
 missing=0
 for pat in \
@@ -90,7 +107,7 @@ scratch_wt="$PWD/build/test-iso-worktree"
 rm -rf "$scratch_wt"
 mkdir -p "$scratch_wt/.git" "$scratch_wt/build/local-packages"
 : > "$scratch_wt/build/local-packages/supermox-ve_0.0.1_all.deb"
-scratch_out="$(SUPERMOX_SPACED_WORKTREE="$scratch_wt" bash "$target" --dry-run)"
+scratch_out="$(SUPERMOX_DEBS_DIR="$real_dir" SUPERMOX_SPACED_WORKTREE="$scratch_wt" bash "$target" --dry-run)"
 scratch_count="$(printf '%s\n' "$scratch_out" | grep -cE '^STEP:   supermox-ve_[^_]*_all\.deb$' || true)"
 if [ "${scratch_count:-0}" -ne 1 ]; then
   echo "FAIL: supermox-ve staged $scratch_count times with a stale copy in the worktree (must be 1)"
