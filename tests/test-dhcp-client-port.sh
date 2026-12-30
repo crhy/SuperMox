@@ -13,6 +13,11 @@
 #   * extracts the adapter from the patch and runs it with a fixture udhcpc
 #     environment and a stub dhclient-script, checking the whole dhclient-script
 #     contract, the file placement, the no-address failure path and usage,
+#   * runs it again with the environment busybox 1.38.0-3+b2 really exports for a
+#     bound lease (no $reason, $mask a prefix length, $subnet the dotted netmask),
+#   * and, when busybox/unshare/python3 exist, runs a LIVE udhcpc lease against a
+#     real DHCP server over a veth pair in a network namespace and asserts what the
+#     container's dhclient-script hook then receives,
 #   * and, when upstream/ is present, that the fixtures still match the pinned
 #     source byte-for-byte and that the patch applies in the real tree.
 #
@@ -248,6 +253,216 @@ if [ "$stray" -ne 0 ]; then
 fi
 if [ -n "$(find "$sandbox/outside" -mindepth 1 -print -quit)" ]; then
   error "the adapter wrote into the untouched directory"
+fi
+
+# --- 4b. the environment busybox 1.38.0-3+b2 really exports ------------------
+# Measured on this machine with a real udhcpc lease over a veth pair: udhcpc
+# exports NO $reason, and $mask is the prefix LENGTH (24) while $subnet carries
+# the dotted netmask. The fixture above cannot show that - it sets reason=bound
+# and a dotted $mask - so this leg pins the real one.
+real_lease="$hookdir/dhclient4-veth0.leases"
+rc=0
+real_out="$(env -i \
+  PATH="/usr/bin:/bin" \
+  ROOTFS="$rootfs" \
+  LEASEFILE="$real_lease" \
+  interface=veth0 \
+  ip=10.77.0.10 \
+  mask=24 \
+  subnet=255.255.255.0 \
+  router=10.77.0.1 \
+  dns=10.77.0.2 \
+  lease=3600 \
+  serverid=10.77.0.10 \
+  siaddr=10.77.0.10 \
+  opt53=05 \
+  /bin/sh "$adapter_bin" 2>&1)" || rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "FAIL: the adapter exited $rc with the environment busybox 1.38.0-3+b2 exports for a bound lease"
+  printf '%s\n' "$real_out"
+  exit 1
+fi
+
+check_real_env() {
+  if ! printf '%s\n' "$real_out" | grep -qxF -- "$1"; then
+    error "with the real udhcpc environment the hook did not get exactly: $1"
+  fi
+}
+
+check_real_env "reason=bind"
+check_real_env "interface=veth0"
+check_real_env "new_ip_address=10.77.0.10"
+check_real_env "new_subnet_mask=255.255.255.0"
+check_real_env "new_network_mask=255.255.255.0"
+check_real_env "new_gateway=10.77.0.1"
+check_real_env "new_dns_servers=10.77.0.2"
+check_real_env "new_lease_seconds=3600"
+check_real_env "new_router_count=1"
+check_real_env "new_router_1=10.77.0.1"
+if printf '%s\n' "$real_out" | grep -qxF 'new_subnet_mask=24'; then
+  error "the hook got the prefix length 24 as new_subnet_mask instead of the dotted netmask"
+fi
+if ! grep -qxF '  subnet-mask 255.255.255.0;' "$real_lease"; then
+  error "the lease record does not carry the dotted netmask"
+fi
+
+# --- 4c. a live udhcpc lease through the adapter -----------------------------
+# crhy/SuperMox#9 asks for a live test of the host-managed container DHCP path.
+# The container itself needs a VM (SUPERMOX_TEST_DIR); this leg runs the real
+# client the patch chooses - busybox udhcpc - against a real DHCP server over a
+# veth pair in a network namespace, with ROOTFS/LEASEFILE passed exactly the way
+# manage_dhclient passes them, and asserts what the container's dhclient-script
+# hook then receives. Offline: no host interface, no host route, no root.
+live="$sandbox/live"
+live_env="$live/hook-env.txt"
+mkdir -p "$live/rootfs/usr/share/lxc/hooks" "$live/hook"
+
+cat > "$live/rootfs/usr/share/lxc/hooks/dhclient-script" <<'EOF'
+#!/bin/sh
+# stub for LXC's dhclient-script: record the environment it was handed.
+env > "$LIVE_ENV_FILE"
+EOF
+chmod +x "$live/rootfs/usr/share/lxc/hooks/dhclient-script"
+
+cat > "$live/dhcp-server.py" <<'EOF'
+"""A one-purpose DHCP server for the live udhcpc leg: answers DISCOVER and
+REQUEST on one interface with a fixed lease. No dependencies beyond Python 3."""
+import socket, struct, sys, time
+
+IF = sys.argv[1]
+SERVER_IP = "10.77.0.10"
+GW = "10.77.0.1"
+MASK = "255.255.255.0"
+DNS = "10.77.0.2"
+LEASE = 3600
+
+s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0003))
+s.bind((IF, 0))
+our_mac = s.getsockname()[4]
+
+
+def ip4(a):
+    return socket.inet_aton(a)
+
+
+def csum(data):
+    if len(data) % 2:
+        data += b"\x00"
+    total = sum(struct.unpack("!%dH" % (len(data) // 2), data))
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    return ~total & 0xFFFF
+
+
+def opt(code, val):
+    return bytes([code, len(val)]) + val
+
+
+def opt_find(boot, code):
+    i = 240
+    while i + 1 < len(boot):
+        c = boot[i]
+        if c == 255:
+            break
+        if c == 0:
+            i += 1
+            continue
+        n = boot[i + 1]
+        if c == code:
+            return boot[i + 2:i + 2 + n]
+        i += 2 + n
+    return None
+
+
+def bootp(msgtype, xid, chaddr, yiaddr):
+    hdr = struct.pack("!BBBB4sHH4s4s4s4s16s64s128s4s",
+                      2, 1, 6, 0, xid, 0, 0,
+                      b"\x00" * 4, ip4(yiaddr), ip4(SERVER_IP), b"\x00" * 4,
+                      chaddr, b"\x00" * 64, b"\x00" * 128, b"\x63\x82\x53\x63")
+    return (hdr + opt(53, bytes([msgtype])) + opt(1, ip4(MASK)) + opt(3, ip4(GW))
+            + opt(6, ip4(DNS)) + opt(51, struct.pack("!I", LEASE))
+            + opt(54, ip4(SERVER_IP)) + b"\xff")
+
+
+def send(dst_mac, src_mac, cli_ip, msgtype, xid, chaddr):
+    body = bootp(msgtype, xid, chaddr, SERVER_IP)
+    udp = struct.pack("!HHHH", 67, 68, 8 + len(body), 0) + body
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0x4000, 64, 17, 0,
+                     ip4(SERVER_IP), cli_ip)
+    ip = ip[:10] + struct.pack("!H", csum(ip)) + ip[12:]
+    s.send(dst_mac + our_mac + struct.pack("!H", 0x0800) + ip + udp)
+
+
+deadline = time.time() + 40
+while time.time() < deadline:
+    frame = s.recv(2048)
+    if len(frame) < 60:
+        continue
+    if struct.unpack("!H", frame[12:14])[0] != 0x0800:
+        continue
+    p = frame[14:]
+    if (p[0] & 0xF) != 5 or p[9] != 17:
+        continue
+    cli_ip = p[12:16]
+    boot = p[28:]
+    if len(boot) < 244 or boot[236:240] != b"\x63\x82\x53\x63":
+        continue
+    msgtype = opt_find(boot, 53)
+    if not msgtype or msgtype[0] not in (1, 3):
+        continue
+    reply = 2 if msgtype[0] == 1 else 5
+    send(frame[:6], frame[6:12], cli_ip, reply, boot[4:8], boot[28:44])
+    if msgtype[0] == 3:
+        break
+EOF
+
+live_rc=0
+live_out=""
+if ! command -v busybox >/dev/null 2>&1 || ! command -v unshare >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+  echo "SKIP: busybox/unshare/python3 absent; the live udhcpc leg is skipped"
+elif ! unshare -rn true >/dev/null 2>&1; then
+  echo "SKIP: unshare -rn unavailable; the live udhcpc leg is skipped"
+else
+  live_out="$(timeout 90 unshare -rn bash -c '
+    ip link add veth0 type veth peer name veth1 || exit 1
+    ip link set veth0 up && ip link set veth1 up || exit 1
+    python3 "$1/dhcp-server.py" veth1 > "$1/server.log" 2>&1 &
+    srv=$!
+    sleep 1
+    ROOTFS="$1/rootfs" LEASEFILE="$1/hook/dhclient4-veth0.leases" \
+    LIVE_ENV_FILE="$1/hook-env.txt" \
+    busybox udhcpc -i veth0 -q -n -t 3 -T 1 -p "$1/pid" -s "$2" > "$1/udhcpc.log" 2>&1
+    rc=$?
+    kill $srv 2>/dev/null
+    cat "$1/udhcpc.log"
+    exit $rc
+  ' bash "$live" "$adapter_bin" 2>&1)" || live_rc=$?
+  if [ "$live_rc" -ne 0 ]; then
+    error "the live udhcpc lease failed (exit $live_rc)"
+    printf '%s\n' "$live_out"
+  elif [ ! -s "$live_env" ]; then
+    error "the live udhcpc lease did not call the dhclient-script hook"
+    printf '%s\n' "$live_out"
+  else
+    check_live_env() {
+      if ! grep -qxF -- "$1" "$live_env"; then
+        error "the live udhcpc lease did not hand the hook: $1"
+      fi
+    }
+    check_live_env "reason=bind"
+    check_live_env "interface=veth0"
+    check_live_env "new_ip_address=10.77.0.10"
+    check_live_env "new_subnet_mask=255.255.255.0"
+    check_live_env "new_network_mask=255.255.255.0"
+    check_live_env "new_gateway=10.77.0.1"
+    check_live_env "new_dns_servers=10.77.0.2"
+    check_live_env "new_lease_seconds=3600"
+    check_live_env "new_router_count=1"
+    check_live_env "new_router_1=10.77.0.1"
+    if ! grep -qxF '  subnet-mask 255.255.255.0;' "$live/hook/dhclient4-veth0.leases"; then
+      error "the live lease record does not carry the dotted netmask"
+    fi
+  fi
 fi
 
 # --- 5. the failure paths ----------------------------------------------------

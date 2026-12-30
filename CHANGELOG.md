@@ -65,6 +65,15 @@
   environment into the `dhclient-script` contract (`reason`, `new_ip_address`,
   routers, DNS) and writes under `ROOTFS`; `patches/pve-container/0003-maintained-dhcp-client.patch`
   and the adapter's contract are checked offline by `tests/test-dhcp-client-port.sh`.
+- The adapter now speaks the contract busybox 1.38.0-3+b2 really exports, measured
+  from a live lease over a veth pair: udhcpc passes the event (`bound`, `deconfig`,
+  `renew`, ...) as its single argument and exports no `reason`, `$subnet` is the
+  dotted netmask while `$mask` is its prefix length. Before this the adapter read
+  the event name as the interface, demanded a `reason` no client sends and took
+  `24` as the netmask, so no host-managed container NIC was ever configured.
+  `tests/test-dhcp-client-port.sh` runs the adapter against that measured
+  environment and against a live `udhcpc` lease served by a real DHCP server in a
+  network namespace.
 - Waydroid test VM and debugging notes for the Android layer.
 - `init.d/waydroid-container` owns both halves of the Android layer under
   one `update-rc.d` entry: the container (`waydroid container start`,
@@ -187,13 +196,11 @@
   physical machines. If a node fails after being admitted to the corosync cluster but
   before joining it, the member does not yet remove it again by itself.
 - amd64 only so far; arm64 and other architectures planned but untested.
-- Container DHCP (#9): the live test that creates an OCI application container with
+- Container DHCP (#9): the live `udhcpc` lease through the adapter is proven offline
+  in a network namespace, but the test that creates an OCI application container with
   a host-managed network in the test VM is still open, and the interim
   `isc-dhcp-client` fork has not been dropped.
 - Ceph storage built but untested.
-- Container DHCP (#9): the live test that creates an OCI application container with
-  a host-managed network in the test VM is still open, and the interim
-  `isc-dhcp-client` fork has not been dropped.
 - Manager node shell window (copy/paste) and guest consoles are not finished yet
   (parked tasks t70b and t71).
 - The newest Manager pages are written by a local model and still await human review.

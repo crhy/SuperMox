@@ -122,7 +122,7 @@ diff -ruN bak/src/PVE/LXC.pm tree/src/PVE/LXC.pm
 diff -ruN bak/src/pve-dhcp-client tree/src/pve-dhcp-client
 --- a/src/pve-dhcp-client	1969-12-31 16:00:00.000000000 -0800
 +++ b/src/pve-dhcp-client	2026-11-28 04:14:45.086393514 -0800
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,188 @@
 +#!/bin/sh
 +# pve-dhcp-client - SuperMox DHCP client adapter (crhy/SuperMox#9).
 +#
@@ -136,11 +136,12 @@ diff -ruN bak/src/pve-dhcp-client tree/src/pve-dhcp-client
 +# maintained client the image has - busybox udhcpc6/udhcpc, Devuan's `udhcpc`
 +# package - one-shot with -s pointing at this script.
 +#
-+# udhcpc runs its -s script once per DHCP event with the lease in its environment
-+# ($interface, $ip, $subnet_mask, $router, $dns, $lease, ...); this adapter renames
-+# those to the ISC names, execs the dhclient-script hook with the ISC reason for
-+# the event (bound -> bind, renew -> renew, unbind -> unbind, deexp -> expire,
-+# fail -> fail) and keeps the lease record upstream's -lf used to write in the
++# udhcpc runs its -s script once per DHCP event, passing the event name as its
++# single argument and the lease in its environment ($interface, $ip, $subnet,
++# $mask, $router, $dns, $lease, ...); this adapter renames those to the ISC
++# names, execs the dhclient-script hook with the ISC reason for the event
++# (bound -> bind, renew -> renew, unbind -> unbind, deexp -> expire, fail -> fail)
++# and keeps the lease record upstream's -lf used to write in the
 +# container hook directory, which LXC shares with the host at the same path.
 +# ROOTFS is exported unchanged so the hook writes under it too; nothing else is
 +# written anywhere. No address from the client means no files and a non-zero
@@ -156,35 +157,54 @@ diff -ruN bak/src/pve-dhcp-client tree/src/pve-dhcp-client
 +  printf 'run by udhcpc/udhcpc6 -s; the lease is read from the environment\n' >&2
 +}
 +
-+# --- interface ------------------------------------------------------------
-+# udhcpc passes no arguments to its script, so $interface is the lease's;
-+# an argument is accepted for a direct call.
-+iface=$1
++# --- the event and the interface --------------------------------------------
++# Measured on busybox 1.38.0-3+b2: udhcpc calls its -s script with the EVENT as
++# the single argument (deconfig, bound, renew, ...) and always exports
++# $interface; it exports no $reason. A direct call passes the interface instead.
++event=$1
 +if [ "$#" -gt 1 ]; then
 +  printf '%s: unexpected arguments\n' "$PROG" >&2
 +  usage
 +  exit 2
 +fi
-+[ -n "$iface" ] || iface=${interface:-}
++iface=${interface:-}
++case "$event" in
++  deconfig|bound|renew|reboot|rebind|expire|stop|fail|timeout)
++    [ -n "$reason" ] || reason=$event
++    ;;
++  "")
++    ;;
++  *)
++    [ -n "$iface" ] || iface=$event
++    ;;
++esac
 +if [ -z "$iface" ]; then
-+  printf '%s: no interface: pass it as an argument, or run under a client that exports $interface\n' "$PROG" >&2
++  printf '%s: no interface: run under a client that exports $interface, or pass it as an argument\n' "$PROG" >&2
 +  usage
 +  exit 2
 +fi
 +
 +# --- the lease, as the client exported it ---------------------------------
-+# busybox names these after the DHCP options ($ip, $subnet_mask, $router,
++# busybox names these after the DHCP options ($ip, $subnet, $mask, $router,
 +# $dns, $lease, $domain, ...); ISC's dhclient used the new_* names. The first
 +# name with a value wins, so the adapter also works when a client already
-+# speaks the ISC contract.
++# speaks the ISC contract. Measured on busybox 1.38.0-3+b2: a bound lease
++# exports $subnet as the dotted netmask and $mask as its prefix LENGTH (24),
++# so $subnet is read before $mask; and it exports no $reason at all.
 +ip=${ip:-${ip_address:-${new_ip_address:-}}}
-+subnet_mask=${subnet_mask:-${mask:-${subnet:-${new_subnet_mask:-}}}}
++subnet_mask=${subnet_mask:-${subnet:-${new_subnet_mask:-${mask:-}}}}
 +network_mask=${network_mask:-${new_network_mask:-$subnet_mask}}
 +domain=${domain:-${fqdn:-${new_domain_name:-}}}
 +dns_servers=${dns_servers:-${dns:-${domain_name_servers:-${new_dns_servers:-}}}}
 +lease_seconds=${lease_seconds:-${lease:-${new_lease_seconds:-}}}
 +router_list=${router_list:-${routers:-${new_routers:-}}}
 +reason=${reason:-}
++
++# busybox udhcpc exports no $reason: the event with an address is the bound one,
++# the event without one is the deconfiguration that follows a failed lease.
++if [ -z "$reason" ] && [ -n "$ip" ]; then
++  reason=bound
++fi
 +
 +# a single $router (or BOOTP's $giaddr) is a one-element router list
 +if [ -z "$router_list" ]; then
