@@ -11,6 +11,35 @@ from . import api, logic, pages
 from .ops import create as create_ops, guests, tasks
 from .pages import graphs as history
 
+RH_Y_LICENSE = """rhY License 1.0
+Copyright (c) 2026 rhY Thornton and contributors.
+
+1. Freedom. Use, copy, change and share this work for any purpose. You don't
+   need to ask.
+2. Share alike. If you give anyone a copy of this work or of anything built
+   from it, or let people use your version over a network, you must give them
+   the complete source of your version at no charge: every change, plus the
+   scripts needed to build and install it, in the form you work in yourself.
+   Your version carries this same license. Changes you never share stay yours.
+3. No locks. Don't add terms, technical measures or patent claims that take
+   away the freedoms this license gives. Anything you contribute comes with a
+   license to your patents in it, for everyone who receives it.
+4. Credit. Keep this license and the copyright notices, and say what you
+   changed.
+5. Mistakes. Break these terms and your rights end. Fix it within 30 days of
+   finding out and they come back.
+6. No warranty. This work comes as is. The authors are not liable for anything
+   that happens from using it.
+7. Fallback. You may instead use this work under the GNU General Public
+   License, version 3 or (at your option) any later version:
+   https://www.gnu.org/licenses/gpl-3.0.html
+   If you dispute these terms, or any part of them is found unenforceable,
+   that license is the one that applies to you and the one that gets enforced.
+   Parts that come from other projects keep their own licenses.
+8. Spirit. Talk to us before you talk to a lawyer.
+   if you use lawyers you're gay
+"""
+
 CSS = b"""
 window, dialog { background: #092b32; color: #eef5ef; }
 headerbar { background: #07252c; border-bottom: 1px solid #24474c; color: #eef5ef; }
@@ -677,8 +706,9 @@ class Manager:
         dialog = Gtk.AboutDialog(transient_for=self.window, modal=True,
                                 program_name="SuperMox Manager", version="11.26.2",
                                 logo_icon_name="supermox-manager",
-                                comments="Native desktop management for SuperMox.\nBased on the Proxmox VE / PXVIRT ecosystem (AGPL-3.0).",
-                                website="https://supermox.me", license_type=Gtk.License.AGPL_3_0)
+                                comments="Native desktop management for SuperMox.\nBased on the Proxmox VE / PXVIRT ecosystem (AGPL-3.0).\nSuperMox code: rhY License 1.0.",
+                                website="https://supermox.me", license_type=Gtk.License.CUSTOM,
+                                license=RH_Y_LICENSE)
         dialog.run()
         dialog.destroy()
 
