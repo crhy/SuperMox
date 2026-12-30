@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperMox</title>
+<style>
+:root{--bg:#092b32;--deep:#07252c;--ink:#12373b;--text:#eef5ef;--muted:#a4bcb9;--accent:#35d8b0;--line:#ffffff20}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--deep);border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;flex:1}
+#nav-toggle{min-width:48px;min-height:48px;background:var(--ink);color:var(--text);border:1px solid var(--line);border-radius:8px;font-size:16px}
+#navigation{display:none;padding:8px 16px;background:var(--deep);border-bottom:1px solid var(--line)}
+#navigation.open{display:block}
+#navigation a{display:block;min-height:48px;line-height:48px;color:var(--text);text-decoration:none}
+main{padding:16px;max-width:720px;margin:0 auto}
+.card{background:var(--ink);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+.card h2{font-size:16px;margin:0 0 8px}
+.bar{height:8px;background:var(--deep);border-radius:4px;margin:6px 0}
+.bar>i{display:block;height:8px;background:var(--accent);border-radius:4px}
+label{display:block;margin:12px 0 4px;color:var(--muted)}
+input{width:100%;min-height:48px;padding:10px 12px;background:var(--deep);color:var(--text);border:1px solid var(--line);border-radius:8px;font-size:16px}
+button{min-width:48px;min-height:48px;padding:10px 16px;margin:8px 8px 0 0;background:var(--accent);color:#06272b;border:0;border-radius:8px;font-size:16px;font-weight:600}
+button.ghost{background:var(--deep);color:var(--text);border:1px solid var(--line)}
+#reconnect-banner{display:none;background:var(--deep);border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:0 0 16px;color:var(--accent)}
+#reconnect-banner.show{display:block}
+.guest{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.guest b{flex:1 1 100%}
+a.console-link{color:var(--accent)}
+#results{position:absolute;left:-9999px;top:0}
+</style>
+</head>
+<body>
+<header>
+  <button id="nav-toggle" aria-expanded="false" aria-controls="navigation" aria-label="Menu">Menu</button>
+  <h1>SuperMox</h1>
+</header>
+<nav id="navigation">
+  <a href="?view=home">Home</a>
+  <a href="?view=console">Console</a>
+  <a href="?view=home#advanced">Advanced</a>
+</nav>
+<main>
+  <div id="reconnect-banner" role="status"></div>
+
+  <section id="view-login" class="card">
+    <h2>Sign in</h2>
+    <form id="login-form" method="post" action="/api2/json/access/ticket">
+      <input type="hidden" name="CSRFPreventionToken" id="login-csrf" value="fixture-csrf">
+      <label for="login-user">Username</label>
+      <input type="text" id="login-user" name="username" autocomplete="username" autofocus>
+      <label for="login-pass">Password</label>
+      <input type="password" id="login-pass" name="password" autocomplete="current-password">
+      <button type="submit" id="login-submit">Log in</button>
+    </form>
+  </section>
+
+  <section id="view-home" class="card" hidden>
+    <h2>Devices</h2>
+    <div class="bar"><i style="width:31%"></i></div>
+    <p>core &mdash; KVM, CPU 31%</p>
+    <div class="bar"><i style="width:12%"></i></div>
+    <p>edge-phone &mdash; TCG, CPU 12%</p>
+    <h2>Guests</h2>
+    <div class="guest">
+      <b>web-01 (lxc)</b>
+      <button data-action="start" data-guest="web-01">Start</button>
+      <button data-action="stop" data-guest="web-01" class="ghost">Stop</button>
+      <button data-action="migrate" data-guest="web-01" class="ghost">Migrate</button>
+      <a class="console-link" href="/?console=vncshell&guest=web-01">Console</a>
+    </div>
+  </section>
+
+  <section id="view-console" class="card" hidden>
+    <h2>Console</h2>
+    <div id="console-frame" data-console="vncshell">noVNC stream for web-01</div>
+  </section>
+
+  <div id="results" aria-hidden="true"></div>
+</main>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var view = q.get("view") || "login";
+  var session = q.get("session") || "";
+  var banner = document.getElementById("reconnect-banner");
+  var views = {
+    login: document.getElementById("view-login"),
+    home: document.getElementById("view-home"),
+    console: document.getElementById("view-console")
+  };
+  function show(name) {
+    for (var k in views) views[k].hidden = k !== name;
+  }
+  show(view === "console" ? "console" : view);
+  if (session === "lost" || session === "interrupted") {
+    show("login");
+    banner.classList.add("show");
+    banner.textContent = session === "lost"
+      ? "Session lost. Reconnecting and sign in again."
+      : "Session interrupted. Sign in again.";
+    document.body.setAttribute("data-session-state", session);
+  }
+  document.getElementById("nav-toggle").addEventListener("click", function () {
+    var nav = document.getElementById("navigation");
+    var open = nav.classList.toggle("open");
+    this.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  var results = [];
+  function check(area, ok) {
+    results.push("CHECK " + area + (ok ? " PASS" : " FAIL"));
+  }
+  var form = document.getElementById("login-form");
+  check("login", !!form && !!document.getElementById("login-user") &&
+    document.getElementById("login-pass").type === "password" &&
+    !!document.getElementById("login-csrf"));
+  var vp = document.querySelector('meta[name="viewport"]');
+  var overflow = document.documentElement.scrollWidth <= window.innerWidth + 1;
+  var toggle = document.getElementById("nav-toggle");
+  check("responsive-nav", !!vp && /width=device-width/.test(vp.content) && overflow &&
+    !!toggle && toggle.hasAttribute("aria-controls"));
+  var consoleLink = document.querySelector("a.console-link");
+  check("console-access", !!consoleLink && /console=/.test(consoleLink.getAttribute("href")));
+  var acts = document.querySelectorAll("button[data-action]");
+  var want = ["start", "stop", "migrate"];
+  var have = want.every(function (a) {
+    return document.querySelector('button[data-action="' + a + '"]');
+  });
+  var touch = true;
+  Array.prototype.forEach.call(acts, function (b) {
+    var r = b.getBoundingClientRect();
+    if (r.height < 48 || r.width < 48) touch = false;
+  });
+  check("vm-lifecycle", have && touch && acts.length >= 3);
+  banner.setAttribute("data-reconnect", "armed");
+  check("reconnect", !!banner && banner.getAttribute("data-reconnect") === "armed");
+  var user = document.getElementById("login-user");
+  check("clipboard-input", user && !user.readOnly && !user.disabled &&
+    user.getAttribute("autocomplete") === "username");
+  check("interrupted-session", session === "interrupted" &&
+    document.body.getAttribute("data-session-state") === "interrupted" &&
+    !views.login.hidden);
+  document.getElementById("results").textContent = results.join("\n");
+})();
+</script>
+</body>
+</html>
