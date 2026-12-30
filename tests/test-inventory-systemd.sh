@@ -40,6 +40,8 @@ SCRIPT="scripts/inventory-systemd.sh"
 DOC="docs/systemd-inventory.md"
 fake="build/inventory-test"
 realrun="build/inventory-realrun"
+f318root="build/inventory-f318"
+eroot="build/inventory-empty"
 
 if [ ! -f "$SCRIPT" ]; then
   echo "FAIL: $SCRIPT does not exist"
@@ -52,7 +54,7 @@ fi
 
 rm -rf "$fake" "$realrun"
 mkdir -p "$fake" "$realrun"
-cleanup() { rm -rf "$fake" "$realrun"; }
+cleanup() { rm -rf "$fake" "$realrun" "$f318root" "$eroot"; }
 trap cleanup EXIT
 
 fail=0
@@ -333,8 +335,112 @@ else
   echo "tamper self-test: check_code_row flagged the dropped code-ref row (expected)"
 fi
 
+# ===========================================================================
+# 4. f318 folded pins: cell() truncation (Type/ExecStart 80, code Match 100,
+#    Requires/After 200), LC_ALL=C row order, '|' escaping, and the empty
+#    component-list ERROR. The f397 guard above does not pin these; they are
+#    kept from the f318 branch so neither side's test is dropped.
+# ===========================================================================
+mkdir -p "$f318root/scripts"
+cp -a "$SCRIPT" "$f318root/scripts/inventory-systemd.sh"
+cat >"$f318root/scripts/fetch-upstream.sh" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "${1:-}" = "--list" ]; then echo fakecomp; fi
+STUB
+fb="$f318root/upstream/pxvirt/packages/fakecomp/fakecomp"
+mkdir -p "$fb/src" "$fb/debian"
+exec105="/usr/bin/fake-a-daemon --$(printf 'a%.0s' $(seq 1 90))"
+req210="$(printf 'r%.0s' $(seq 1 210))"
+code105="systemctl restart $(printf 'x%.0s' $(seq 1 90))"
+cat >"$fb/svc-a.service" <<UNIT
+[Unit]
+Description=a
+Requires=$req210
+
+[Service]
+Type=notify
+ExecStart=$exec105
+UNIT
+cat >"$fb/svc-b.service" <<UNIT
+[Unit]
+Description=b
+Requires=aa.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/fake-b
+UNIT
+printf '%s\n' "$code105" >"$fb/src/long.pl"
+printf 'my $x = systemctl|journalctl;\n' >"$fb/src/pipe.pl"
+if ! f318out="$(cd "$f318root" && bash scripts/inventory-systemd.sh 2>&1)"; then
+  echo "FAIL: f318 folded-tree run exited non-zero"
+  printf '%s\n' "$f318out"
+  exit 1
+fi
+fdoc="$f318root/docs/systemd-inventory.md"
+if [ ! -f "$fdoc" ]; then
+  echo "FAIL: the f318 folded run wrote no doc"
+  fail=1
+else
+  # ExecStart cell truncated at 80, the raw 115-char string never appears.
+  if ! grep -qF "| ${exec105:0:80} |" "$fdoc"; then
+    echo "FAIL: ExecStart cell is not truncated at 80"; fail=1
+  fi
+  if grep -qF "| $exec105 |" "$fdoc"; then
+    echo "FAIL: raw 115-char ExecStart leaked untruncated"; fail=1
+  fi
+  # Requires/After cell truncated at 200.
+  if ! grep -qF "| ${req210:0:200} |" "$fdoc"; then
+    echo "FAIL: Requires/After cell is not truncated at 200"; fail=1
+  fi
+  if grep -qF "| $req210 |" "$fdoc"; then
+    echo "FAIL: raw 210-char Requires leaked untruncated"; fail=1
+  fi
+  # code Match cell truncated at 100.
+  if ! grep -qF "| ${code105:0:100} |" "$fdoc"; then
+    echo "FAIL: code Match cell is not truncated at 100"; fail=1
+  fi
+  if grep -qF "| $code105 |" "$fdoc"; then
+    echo "FAIL: raw 108-char code Match leaked untruncated"; fail=1
+  fi
+  # a '|' inside a match is escaped as '\|'.
+  if ! grep -qF 'systemctl\|journalctl' "$fdoc"; then
+    echo "FAIL: pipe in a code Match was not escaped"; fail=1
+  fi
+  # LC_ALL=C order across the Units table: svc-a.service before svc-b.service.
+  order="$(grep -E '^\| fakecomp \|' "$fdoc" | awk -F'|' '{ gsub(/ /, "", $3); print $3 }')"
+  a_line="$(printf '%s\n' "$order" | grep -n 'svc-a\.service' | cut -d: -f1)"
+  b_line="$(printf '%s\n' "$order" | grep -n 'svc-b\.service' | cut -d: -f1)"
+  if [ -z "$a_line" ] || [ -z "$b_line" ] || [ "$a_line" -ge "$b_line" ]; then
+    echo "FAIL: Units rows are not in LC_ALL=C order (svc-a.service must precede svc-b.service)"
+    printf '%s\n' "$order"
+    fail=1
+  fi
+fi
+
+# An empty component list from fetch-upstream.sh --list makes the script ERROR
+# and exit 1 (it never writes a doc for an empty set).
+mkdir -p "$eroot/scripts"
+cp -a "$SCRIPT" "$eroot/scripts/inventory-systemd.sh"
+cat >"$eroot/scripts/fetch-upstream.sh" <<'STUB2'
+#!/usr/bin/env bash
+exit 0
+STUB2
+erc=0
+eout="$(cd "$eroot" && bash scripts/inventory-systemd.sh 2>&1)" || erc=$?
+if [ "$erc" -eq 0 ]; then
+  echo "FAIL: an empty component list did not exit non-zero"; fail=1
+fi
+if ! printf '%s\n' "$eout" | grep -qF 'no components'; then
+  echo "FAIL: the empty-list ERROR message is missing"; fail=1
+fi
+if [ -e "$eroot/docs/systemd-inventory.md" ]; then
+  echo "FAIL: the empty component list still wrote a doc"; fail=1
+fi
+
 if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 
-echo "OK: inventory-systemd.sh generates the planted fake tree with pinned unit cells, file:line code refs, skipped changelog/unit refs, and exact Totals; the committed docs/systemd-inventory.md reproduces byte-for-byte from the real tree; and unit-row/Totals/code-row guards are proven non-vacuous by tamper self-tests"
+echo "OK: inventory-systemd.sh generates the planted fake tree with pinned unit cells, file:line code refs, skipped changelog/unit refs, and exact Totals; the committed docs/systemd-inventory.md reproduces byte-for-byte from the real tree; unit-row/Totals/code-row guards are proven non-vacuous by tamper self-tests; and the f318 folded pins (80/100/200 cell truncation, LC_ALL=C row order, pipe escaping, empty-list ERROR) hold"
