@@ -8,6 +8,7 @@ Rules-Requires-Root: no
 
 Package: supermox-tmpfiles
 Architecture: all
+License: LicenseRef-rhY-1.0 OR GPL-3.0-or-later
 Provides: systemd-tmpfiles
 Conflicts: systemd-standalone-tmpfiles
 Description: tmpfiles.d processor for sysvinit systems

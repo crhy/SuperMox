@@ -9,6 +9,7 @@ Homepage: https://supermox.org
 
 Package: supermox-ui
 Architecture: all
+License: LicenseRef-rhY-1.0 OR GPL-3.0-or-later
 Depends: proxmox-widget-toolkit,
          ${misc:Depends}
 Description: SuperMox web UI assets (dark theme, logo, favicon)
