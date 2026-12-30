@@ -133,9 +133,14 @@ check_origins() {
     done
   fi
   # No version holds (docs/notes/supermox-track-current-proxmox.md): a version pin
-  # silently blocks whatever the pinned tree needs next month, as the libpve-network
-  # 1.6.7 hold did when pve-manager 9.3.1 grew libpve-network-api-perl >= 1.6.11.
-  if printf '%s\n' "$s" | awk -F'\t' '$2 ~ /^version / { found = 1 } END { exit found ? 0 : 1 }'; then
+  # that names a version silently blocks whatever the pinned tree needs next month,
+  # as the libpve-network 1.6.7 hold did when pve-manager 9.3.1 grew
+  # libpve-network-api-perl >= 1.6.11. The bare "Pin: version *" is not a hold and
+  # does not block a future version of anything we need: it is the structural
+  # systemd block (docs/notes/supermox-apt-pins.md) that excludes the service
+  # manager at -1 from every origin, and tests/test-supermox-ve.sh reads the same
+  # rule, so only a pin that names a version is a hold and only that fails here.
+  if printf '%s\n' "$s" | awk -F'\t' '$2 ~ /^version / && $2 != "version *" { found = 1 } END { exit found ? 0 : 1 }'; then
     printf 'FAIL supermox-origins holds a package version (SuperMox ships no version pins)\n'
     bad=1
   fi
