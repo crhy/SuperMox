@@ -30,6 +30,12 @@ class FakeSock:
 
     ``events`` (shared with the fake lock) appends ``"sendall"`` when
     ``sendall`` runs, so the order of lock and write can be checked.
+
+    ``fileno``/``getpeername`` are the two methods ``WebSocket.__init__``
+    reads through ``_describe``: a real socket always has them, so the fake
+    must too. ``fileno()`` reports -1 (closed) and ``getpeername`` raises
+    ``OSError``, the same shape ``_describe`` already handles for a detached
+    socket, so ``_peer`` comes out ``"fd=closed peer=?"``.
     """
 
     def __init__(self, events=None):
@@ -38,6 +44,12 @@ class FakeSock:
 
     def recv(self, count):
         return b""
+
+    def fileno(self):
+        return -1
+
+    def getpeername(self):
+        raise OSError
 
     def sendall(self, data):
         self.sent.append(data)
