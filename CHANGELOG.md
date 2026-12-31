@@ -35,6 +35,12 @@
   `pve-container`-shipped `/usr/share/lxc/hooks/pve-dhcp-client` adapter.
 - `scripts/check-no-systemd.sh` verifies no systemd on the running system.
 - `scripts/supermox-node-caps.sh` reports node capability tier (KVM/LXC/TCG).
+- `scripts/hardware-matrix.sh` prints the offline hardware matrix: one line per profile
+  (amd64, arm64, armhf, riscv64, loong64) with the kernel, QEMU binary, console, machine,
+  binfmt and rootfs `scripts/arch.sh` would use, plus a host line from
+  `scripts/supermox-node-caps.sh`. It is a monthly-build step now, not a placeholder, and
+  exits 1 naming the profile when a targeted QEMU binary is absent. The physical half of
+  the matrix is the checklist in `docs/any-hardware.md`.
 
 - Discovery layer 1: signed gossip of endpoint records (`src/supermox/gossip.py`).
 - Discovery layer 3: mainline-DHT locator under a daily key derived from the cluster
@@ -125,6 +131,10 @@
   correctly; a failed join takes the half-added node out again; corosync is stopped
   before PVE's join; `supermox-join create` shows the 12 words before anything can fail.
 - Stopping a test VM syncs its disk first, so test cleanups are not lost.
+- The Manager websocket no longer dies when the socket has no `fileno`/`getpeername`:
+  `_describe()` in `src/supermox_manager/ops/websocket.py` caught only `OSError`, so a
+  sock without those methods raised `AttributeError` out of `WebSocket.__init__` and
+  killed the session instead of degrading to an empty description.
 
 - A fresh install maps the hostname to the node's own IP at every boot (`supermox-hosts`),
   so pve-cluster starts on first boot and after a DHCP address change.

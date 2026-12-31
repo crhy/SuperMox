@@ -76,3 +76,30 @@ unavailable, `$kvm` defaults to 0 (TCG) and a warning naming the node and VMID
 goes into the task log. An explicit `kvm: 1` without `/dev/kvm` still dies at
 3200, so an operator who wants hardware acceleration gets a clear error instead
 of a silently 50x slower VM.
+
+## Physical-host checklist
+
+`scripts/hardware-matrix.sh` covers the offline half of the matrix: one line per
+profile (amd64, arm64, armhf, riscv64, loong64) with the kernel, QEMU binary,
+console, machine, binfmt and rootfs that `scripts/arch.sh` would use, plus a host
+line from `scripts/supermox-node-caps.sh`. It never touches real hardware. The rest
+has to be checked by hand on each physical node, once per profile, and recorded with
+the month's evidence:
+
+1. Tier: `/usr/sbin/supermox-node-caps` reports the expected `arch=`, `kvm=`, `lxc=`,
+   `tcg_targets=`, `cpus=`, `mem_mb=`. A node claiming KVM must have `/dev/kvm`
+   openable rw; a node without it must still start a VM under TCG (patch 0003).
+2. CPU: guest arch == node arch boots with `accel=kvm`; a cross-arch guest boots
+   with `accel=tcg`. `pvestatd` publishes `cpuflags-tcg`, and `cpuflags-kvm` only
+   when the node is a KVM node.
+3. Firmware: UEFI and legacy boots both work for the guest arch; the OVMF/firmware
+   packages for that arch are installed and present.
+4. Storage: ZFS and LVM-thin both create, boot and destroy a guest; the root
+   filesystem survives a reboot with the guest still running.
+5. Network: the Linux bridge and the SDN zones both give the guest connectivity;
+   `pve-firewall` rules apply to the VM traffic.
+6. Services: all 26 `init.d` scripts come up on boot under sysvinit, none is
+   masked, and `systemctl` is absent from the node.
+7. Failure evidence: a failed check blocks the release and leaves the node name,
+   the profile, the command and its output — the same rule `scripts/monthly-build.sh`
+   applies to its steps.

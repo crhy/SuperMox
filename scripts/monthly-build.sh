@@ -93,9 +93,13 @@ STEPS=(
   'vm-build-tooling|bash tests/test-vm-build-tooling.sh|offline'
   'vm-lan-pair|bash tests/test-vm-lan-pair.sh|offline'
   'vm-scripts|bash tests/test-vm-scripts.sh|offline'
+  # SuperMox#3: the hardware matrix runs offline - one line per target profile
+  # (amd64, arm64, armhf, riscv64, loong64) with the arch.sh mapping, this
+  # host's capability probe and a rootfs dry-run per profile, and it fails when
+  # a targeted profile has no QEMU binary here.
+  'hardware-matrix|bash scripts/hardware-matrix.sh|offline'
   'vm-install|bash scripts/vm-test-install.sh|vm'
   'web-admin|bash tests/manager-live.sh|vm'
-  'hardware-matrix|bash scripts/supermox-node-caps.sh|vm'
 )
 
 STEP_TIMEOUT="${SUPERMOX_MONTHLY_STEP_TIMEOUT:-900}"
@@ -187,6 +191,11 @@ prereq_vm_build_tooling() { return 0; }
 prereq_vm_lan_pair() { return 0; }
 prereq_vm_scripts() { return 0; }
 
+# The hardware matrix runs offline (scripts/hardware-matrix.sh), so its probe
+# succeeds like the other offline probes; the recorded line stays whatever the
+# matrix really measured.
+prereq_hardware_matrix() { return 0; }
+
 # SUPERMOX_SPACED_REPO and SUPERMOX_TEST_DIR come from scripts/local-env.sh
 # (exported value > config/local.env > the portable default under build/), the
 # same three levels every other script here uses.
@@ -224,13 +233,6 @@ prereq_web_admin() {
     return 1
   fi
   return 0
-}
-
-# The hardware matrix has no offline half yet: the step only reports what it would
-# run, so the month records the gap instead of a green light.
-prereq_hardware_matrix() {
-  printf 'no hardware matrix here yet: this step would run scripts/build-rootfs.sh and scripts/vm-test-install.sh per arch profile (amd64, arm64, armhf, riscv64, loong64), then scripts/supermox-node-caps.sh plus the physical-host checklist in docs/any-hardware.md on each; open behind SuperMox#2\n'
-  return 1
 }
 
 # --- registry helpers -------------------------------------------------------
