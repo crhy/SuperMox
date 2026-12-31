@@ -4,6 +4,11 @@
 
 ### Changed
 
+- The licence is settled (rhY, 2026-12-24): files written for SuperMox alone are the
+  rhY License 1.0 (`LicenseRef-rhY-1.0 OR GPL-3.0-or-later`, `LICENSE`), files derived
+  from PXVIRT/Proxmox VE keep AGPL-3.0-or-later (text in `LICENSES/agpl-3.0.txt`).
+  Our own packages carry it in `debian/copyright` and `debian/control`, the Manager's
+  About dialog shows it, and `tests/test-license.sh` pins the split (#5).
 - The Android layer now selects the Waydroid image by node architecture
   (`supermox-android-setup --arch`: amd64 -> x86_64, arm64/armhf -> aarch64, riscv64/loong64
   refused) and refuses to download the image when no `waydroid (>= 1.6.3)` package is
