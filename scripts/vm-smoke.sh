@@ -55,8 +55,15 @@ else
   fail=1
 fi
 
+# Nested KVM only exists when the guest runs natively on the host arch: an
+# emulated guest (e.g. arm64 rootfs under QEMU TCG on an amd64 host) never gets
+# /dev/kvm, so require it only for a same-arch guest.
+host_arch="$(dpkg --print-architecture)"
+target_arch="${SUPERMOX_ARCH:-$host_arch}"
 if remote 'test -e /dev/kvm'; then
   printf 'PASS: /dev/kvm present (nested KVM)\n'
+elif [ "$target_arch" != "$host_arch" ]; then
+  printf 'NOTE: /dev/kvm absent on %s guest under %s host emulation (TCG, expected)\n' "$target_arch" "$host_arch"
 else
   printf 'FAIL: /dev/kvm missing (no nested KVM)\n'
   fail=1

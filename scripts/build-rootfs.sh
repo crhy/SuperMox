@@ -76,6 +76,17 @@ if [ ! -f "$pin_src" ]; then
 fi
 setup_hook="$(printf 'mkdir -p "$1/etc/apt/preferences.d" && cp -f %q "$1/etc/apt/preferences.d/supermox-no-systemd"' "$pin_src")"
 
+# Foreign-arch builds run the target's dpkg/apt through the host kernel's binfmt_misc,
+# whose interpreter path (/usr/bin/qemu-<arch>) is resolved inside the chroot. The freshly
+# extracted rootfs has no qemu yet, so the first chroot'd dpkg fails with ENOENT. Copy the
+# host's (static) emulator in before apt runs; it stays in the build image as a harmless
+# build-time helper.
+host_arch="$(dpkg --print-architecture)"
+if [ "$SUPERMOX_ARCH" != "$host_arch" ]; then
+  emulator_binfmt="$(supermox_binfmt_name)"
+  setup_hook="$setup_hook && mkdir -p \"\$1/usr/bin\" && cp -f /usr/bin/qemu-$emulator_binfmt \"\$1/usr/bin/qemu-$emulator_binfmt\""
+fi
+
 customize_hooks=(
   'echo supermox > "$1/etc/hostname"'
   'printf "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"'

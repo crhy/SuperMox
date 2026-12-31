@@ -61,7 +61,7 @@ checkout="$PWD"
 
 SCRIPT="scripts/vm-smoke.sh"
 CHECKSCRIPT="scripts/check-no-systemd.sh"
-MD5_EXPECTED="8732a12c436d603f49a8a36246c9a173"
+MD5_EXPECTED="00065620ca7eabae5d56c8b520b8523f"
 
 root="build/test-vm-smoke"
 
@@ -425,6 +425,17 @@ check_rc 1 "(F6) double-fail exit code"
 check_has "FAIL: PID 1 not sysvinit-core (exe=/lib/systemd/systemd dpkg=sysvinit-core: /sbin/init)" "(F6) PID-1 FAIL line present"
 check_has "FAIL: /dev/kvm missing (no nested KVM)" "(F6) kvm FAIL line present"
 check_not_has "All VM smoke checks passed." "(F6) double-fail prints no banner"
+
+# ---------------------------------------------------------------------------
+# (G) emulated-arch guest: SUPERMOX_ARCH=arm64 on an amd64 host with a missing
+# /dev/kvm -> NOTE (not FAIL), exit 0, banner. The kvm requirement only binds
+# when the guest arch equals the host arch.
+mk_skeleton g
+run_case g "SUPERMOX_ARCH=arm64" "STUB_KVM_RC=1"
+check_rc 0 "(G) emulated-arch missing-kvm exit code"
+check_has "NOTE: /dev/kvm absent on arm64 guest under amd64 host emulation (TCG, expected)" "(G) emulated-arch NOTE line"
+check_not_has "FAIL: /dev/kvm missing (no nested KVM)" "(G) emulated-arch prints no kvm FAIL"
+check_has "All VM smoke checks passed." "(G) emulated-arch reaches the banner"
 
 # ---------------------------------------------------------------------------
 # Tamper (a): drop the fail=1 in the kvm else -> a missing /dev/kvm prints

@@ -39,6 +39,12 @@ class FakeSock:
     def recv(self, count):
         return b""
 
+    def fileno(self):
+        return 7
+
+    def getpeername(self):
+        return ("127.0.0.1", 5555)
+
     def sendall(self, data):
         self.sent.append(data)
         if self._events is not None:
