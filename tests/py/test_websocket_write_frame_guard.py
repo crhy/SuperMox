@@ -30,11 +30,19 @@ class FakeSock:
 
     ``events`` (shared with the fake lock) appends ``"sendall"`` when
     ``sendall`` runs, so the order of lock and write can be checked.
+    ``fileno`` and ``getpeername`` answer what ``WebSocket.__init__`` reads
+    through ``_describe``, so the fake behaves like a real socket there too.
     """
 
     def __init__(self, events=None):
         self.sent = []
         self._events = events
+
+    def fileno(self):
+        return 7
+
+    def getpeername(self):
+        return ("127.0.0.1", 8006)
 
     def recv(self, count):
         return b""
