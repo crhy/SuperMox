@@ -42,16 +42,19 @@ def _describe(sock):
 
     The fd number is what makes fd reuse across test modules visible; a socket
     whose fd is already gone reports fd=closed. Nothing here can be a secret.
+    A sock that is not a real socket at all (a test double, a wrapper) has no
+    fileno/getpeername either, so AttributeError counts as "no fd" too: this
+    line must never be what kills a session.
     """
     try:
         fileno = sock.fileno()
-    except OSError:
+    except (OSError, AttributeError):
         fileno = None
     if fileno is None or fileno < 0:
         return "fd=closed peer=?"
     try:
         peer = str(sock.getpeername())
-    except OSError:
+    except (OSError, AttributeError):
         peer = "?"
     return "fd={} peer={}".format(fileno, peer)
 
