@@ -36,6 +36,12 @@ class FakeSock:
         self.sent = []
         self._events = events
 
+    def fileno(self):
+        # WebSocket.__init__ calls _describe(sock), which reads the fd number;
+        # a fake with no fileno() raised AttributeError and errored all three
+        # guards. -1 makes _describe report fd=closed, as a gone socket does.
+        return -1
+
     def recv(self, count):
         return b""
 
