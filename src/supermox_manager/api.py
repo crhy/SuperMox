@@ -1,6 +1,6 @@
 """PVE-compatible API transport. Credentials stay in memory, TLS is pinned.
 
-This is an independent AGPL-3.0 client, not a copy of the upstream UI.
+This is an independent rhY License 1.0 client, not a copy of the upstream UI.
 Every request verifies the leaf on the actual connection before sending data.
 """
 

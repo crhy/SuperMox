@@ -134,6 +134,11 @@ if ! grep -q 'license=RH_Y_LICENSE' src/supermox_manager/app.py; then
   echo "FAIL: the About dialog does not pass license=RH_Y_LICENSE"
   fail=1
 fi
+# The manager's own modules name the licence they ship under, not the upstream one.
+if grep -rn 'independent AGPL-3.0 client' src/supermox_manager/; then
+  echo "FAIL: a manager module still calls itself an AGPL-3.0 client"
+  fail=1
+fi
 
 # 8. The website metadata carries the identifier.
 if ! grep -q "\"license\": \"$ID\"" website/package.json; then
