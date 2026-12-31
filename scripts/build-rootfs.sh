@@ -109,9 +109,16 @@ customize_hooks=(
   'copy-in '"$repo_root"'/config/modules-load.d/supermox.conf /etc/modules-load.d/'
 )
 
+# The default mode unshares a user namespace and maps the build user's subuid
+# range through newuidmap. On a host that is itself inside a user namespace
+# (or whose newuidmap is not setuid root), that mapping is refused; running
+# the whole script inside `unshare -U` with a single self-map and selecting
+# --mode=root here gives the build internal root without newuidmap.
+ROOTFS_MODE="${SUPERMOX_ROOTFS_MODE:-unshare}"
+
 cmd=(
   mmdebstrap
-  --mode=unshare
+  --mode="$ROOTFS_MODE"
   --variant=apt
   --format=tar
   --architectures="$SUPERMOX_ARCH"

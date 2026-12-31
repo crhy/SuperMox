@@ -199,6 +199,107 @@ out="$(bash "$script" --dry-run --no-lawnchair 2>&1)" || {
 check_has "binder_linux"
 check_lacks "waydroid app install"
 
+# The non-dry-run branch: with a session RUNNING, the script must actually
+# install the APK and set it as the home app (the live-VM path issue #7 proves
+# works). Stubs keep this offline; the waydroid stub logs every call.
+live="build/test-android-setup/live"
+rm -rf "$live"; mkdir -p "$live/stub" "$live/cache" "$live/initd"
+log="$live/calls.log"; : > "$log"
+
+cat > "$live/stub/waydroid" <<'EOF'
+#!/bin/sh
+printf 'waydroid %s\n' "$*" >> "$CALLS_LOG"
+case "$1" in
+  status) printf 'Session:\tRUNNING\nContainer:\tRUNNING\n' ;;
+  init) mkdir -p "$IMG_DIR"; : > "$IMG_DIR/system.img"; : > "$IMG_DIR/vendor.img" ;;
+  app) shift; printf 'INSTALL %s\n' "$2" >> "$CALLS_LOG" ;;
+  prop) printf 'PROPSET %s\n' "$4" >> "$CALLS_LOG" ;;
+esac
+exit 0
+EOF
+cat > "$live/stub/modprobe" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+cat > "$live/stub/update-rc.d" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+cat > "$live/stub/apt-cache" <<'EOF'
+#!/bin/sh
+printf 'waydroid:\n  Installed: 1.6.3+ds-3\n  Candidate: 1.6.3+ds-3\n'
+EOF
+cat > "$live/stub/curl" <<'EOF'
+#!/bin/sh
+# last arg is the output path; create a dummy APK at it
+out=""
+prev=""
+for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+[ -n "$out" ] && printf 'apk' > "$out"
+exit 0
+EOF
+cat > "$live/stub/sha256sum" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+cat > "$live/stub/id" <<'EOF'
+#!/bin/sh
+case "$1" in -u) printf '0\n' ;; esac
+exit 0
+EOF
+cat > "$live/initd/waydroid-container" <<'EOF'
+#!/bin/sh
+case "$1" in status) exit 1 ;; start) exit 0 ;; esac
+exit 0
+EOF
+chmod 755 "$live/stub/waydroid" "$live/stub/modprobe" "$live/stub/update-rc.d" \
+  "$live/stub/apt-cache" "$live/stub/curl" "$live/stub/sha256sum" "$live/stub/id" \
+  "$live/initd/waydroid-container"
+
+out="$(CALLS_LOG="$log" IMG_DIR="$live/images" PATH="$live/stub:$PATH" \
+  SUPERMOX_ANDROID_INITD="$live/initd/waydroid-container" \
+  SUPERMOX_ANDROID_IMG_DIR="$live/images" \
+  bash "$script" --cache "$live/cache" 2>&1)" || {
+  echo "FAIL: non-dry-run exited non-zero"
+  printf '%s\n' "$out"
+  exit 1
+}
+out="$(cat "$log")"
+check_has "INSTALL"
+check_has "PROPSET"
+check_has "ch.deletescape.lawnchair"
+
+# With the session STOPPED, the script must print the manual commands and skip
+# the install (the headless path the setup script documents).
+: > "$log"
+cat > "$live/stub/waydroid" <<'EOF'
+#!/bin/sh
+printf 'waydroid %s\n' "$*" >> "$CALLS_LOG"
+case "$1" in
+  status) printf 'Session:\tSTOPPED\n' ;;
+  init) mkdir -p "$IMG_DIR"; : > "$IMG_DIR/system.img"; : > "$IMG_DIR/vendor.img" ;;
+  app) shift; printf 'INSTALL %s\n' "$2" >> "$CALLS_LOG" ;;
+  prop) printf 'PROPSET %s\n' "$4" >> "$CALLS_LOG" ;;
+esac
+exit 0
+EOF
+chmod 755 "$live/stub/waydroid"
+out="$(CALLS_LOG="$log" IMG_DIR="$live/images" PATH="$live/stub:$PATH" \
+  SUPERMOX_ANDROID_INITD="$live/initd/waydroid-container" \
+  SUPERMOX_ANDROID_IMG_DIR="$live/images" \
+  bash "$script" --cache "$live/cache" 2>&1)" || {
+  echo "FAIL: non-dry-run (stopped session) exited non-zero"
+  printf '%s\n' "$out"
+  exit 1
+}
+check_has "Android session is not running"
+check_has "session-start"
+if printf '%s\n' "$(cat "$log")" | grep -q '^INSTALL '; then
+  echo "FAIL: INSTALL ran although the session is STOPPED"
+  fail=1
+fi
+check_lacks "PROPSET"
+
 # The service script the setup tool expects must exist and be registered.
 if [ ! -f init.d/waydroid-container ]; then
   echo "FAIL: init.d/waydroid-container missing"

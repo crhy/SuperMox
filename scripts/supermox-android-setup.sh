@@ -197,8 +197,8 @@ step "2/5 Waydroid image ($variant, $image_arch)"
 # download.
 printf '   plan: apt-cache policy waydroid (waydroid >= %s must be installable on %s nodes)\n' "$WAYDROID_MIN_VERSION" "$arch"
 waydroid_available
-img_dir="/var/lib/waydroid/images"
-cfg="/var/lib/waydroid/waydroid.cfg"
+img_dir="${SUPERMOX_ANDROID_IMG_DIR:-/var/lib/waydroid/images}"
+cfg="${SUPERMOX_ANDROID_CFG:-/var/lib/waydroid/waydroid.cfg}"
 if [ -f "$cfg" ] && [ -f "$img_dir/system.img" ] && [ -f "$img_dir/vendor.img" ]; then
   printf '   image already initialized (%s)\n' "$img_dir/system.img"
 else
@@ -224,17 +224,21 @@ fi
 
 # ---------------------------------------------------------------------------
 step "3/5 waydroid-container service"
-if [ ! -f /etc/init.d/waydroid-container ] && [ "$dry" -eq 0 ]; then
-  die "/etc/init.d/waydroid-container missing; install the supermox-android package first"
+# The service path is overridable so tests/test-android-setup.sh can drive the
+# non-dry-run branch (service start, session detection, app install) offline
+# without root-owned /etc/init.d. Production keeps /etc/init.d/waydroid-container.
+initd="${SUPERMOX_ANDROID_INITD:-/etc/init.d/waydroid-container}"
+if [ ! -f "$initd" ] && [ "$dry" -eq 0 ]; then
+  die "$initd missing; install the supermox-android package first"
 fi
 if [ "$dry" -eq 1 ]; then
   printf '   plan: update-rc.d waydroid-container defaults (sysvinit, no unit files)\n'
 else
   run update-rc.d waydroid-container defaults
-  if /etc/init.d/waydroid-container status >/dev/null 2>&1; then
+  if "$initd" status >/dev/null 2>&1; then
     printf '   service already running\n'
   else
-    run /etc/init.d/waydroid-container start
+    run "$initd" start
   fi
 fi
 

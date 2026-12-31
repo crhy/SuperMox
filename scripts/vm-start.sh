@@ -70,6 +70,7 @@ cmd+=(
   -initrd "$VM_DIR/initrd.img"
   -append "root=/dev/vda rw console=$console net.ifnames=0"
   -drive "file=$VM_DIR/rootfs.img,format=raw,if=virtio"
+  -drive "file=$VM_DIR/data.img,format=raw,if=virtio"
   -nic "$nic"
 )
 
@@ -112,7 +113,7 @@ if [ -n "$running_pid" ]; then
 fi
 
 missing=0
-for f in "$VM_DIR/vmlinuz" "$VM_DIR/initrd.img" "$VM_DIR/rootfs.img"; do
+for f in "$VM_DIR/vmlinuz" "$VM_DIR/initrd.img" "$VM_DIR/rootfs.img" "$VM_DIR/data.img"; do
   if [ ! -f "$f" ]; then
     printf 'ERROR: missing input file: %s\n' "$f" >&2
     missing=1

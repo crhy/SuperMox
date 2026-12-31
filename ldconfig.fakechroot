@@ -1,0 +1,8 @@
+#!/bin/sh
+ROOT=""
+for d in /media/rhy/data/fleet-tmp/mmdebstrap.*; do
+  [ -d "$d/etc" ] && ROOT="$d"
+done
+[ -n "$ROOT" ] || ROOT=$(cd /proc/self/cwd && pwd -P)
+echo "XX7-LDCONFIG ROOT=$ROOT" >&2
+exec /media/rhy/data/hostroot/usr/sbin/ldconfig -r "$ROOT" "$@"
