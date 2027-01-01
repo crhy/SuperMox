@@ -1,0 +1,17 @@
+# SuperMox lean Windows 11 - open-source Rust app replacements.
+# One line per app: name | replaces | repo | licence | installer
+# Installer: winget id where one exists, else GitHub release asset + pinned sha256
+# (install-apps.ps1 prefers winget when present, falls back to the asset).
+# Gaps with no good maintained Rust app are noted at the bottom as comments.
+
+WezTerm | Windows Terminal / classic console host | https://github.com/wezterm/wezterm | MIT | winget: WezTerm.WezTerm; asset: WezTerm-20240203-110809-5046fc22-setup.exe sha256:35a6ec0eff7aa65e3987f14223bfb9df831eaab2964eb441ed6cad4356d252ff
+Zed | Notepad | https://github.com/zed-industries/zed | GPL-3.0 (dual Apache-2.0) | winget: Zed.Zed; asset: Zed-x86_64.exe sha256:24dc5959b4b39de3e547176bd09c0fb8a2705e0cc66625f56eff54d775f395d5
+bottom | Task Manager | https://github.com/ClementTsang/bottom | MIT | winget: ClementTsang.Bottom; asset: bottom_x86_64_installer.msi sha256:76a549f7388eb1856ae19035523a2f531817ba7415397c3b6911fe0ae624cf01
+ImageViewer | Photos (stock app) | https://github.com/dragonofmercy/image-viewer | BSD-3-Clause | asset: ImageViewer-2.8.0-setup.exe sha256:d32905bfc820a11361e0e47c1a883a80df7c9afec8d81b55ca1009e106797984
+OmniSearch | Windows Search file search (Everything-style, NTFS USN) | https://github.com/Eul45/omni-search | MIT | asset: OmniSearch_0.1.16_x64-setup.exe sha256:8b2fd4237ffd5c6b1b1cdc7ad15f9b3f714b3fd6ca3868046fd31a8bcf8e0500
+HatchZip | Explorer built-in ZIP handling | https://github.com/xevrion/hatchzip | Apache-2.0 | asset: HatchZip-x64-setup.exe sha256:6ce79d54ec28627f1e419e6c8376af2135dda219616a07475de5b6577f2811a6
+
+# Gaps, honestly recorded (no forcing):
+# - Video player: no maintained Rust GUI player with Windows releases worth
+#   shipping (mpv is C). Left out; stock Movies & TV is already absent on LTSC.
+# - Screenshot tool: no good Rust option (flameshot is C++/Qt). Left out.
