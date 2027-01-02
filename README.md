@@ -181,3 +181,5 @@ SuperMox is licensed under the GNU Affero General Public License, version 3 or l
 (SPDX identifier `AGPL-3.0-or-later`), the same license as the PXVIRT / Proxmox VE
 code it is derived from; see [LICENSE](LICENSE). This matches the
 `License: AGPL-3.0-or-later` lines in the packaging/*/debian/copyright files.
+The upstream projects SuperMox derives from or ships alongside, their licences
+and what was changed, are listed in [NOTICE](NOTICE).

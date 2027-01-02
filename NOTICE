@@ -1,0 +1,55 @@
+SuperMox NOTICE
+===============
+
+SuperMox is a fork of PXVIRT (an arm64-capable fork of Proxmox VE) onto Devuan
+Ceres under sysvinit. The repo is licensed AGPL-3.0-or-later; the full text is
+in LICENSE. This file lists every upstream project SuperMox derives from or
+ships alongside, its licence, and what SuperMox changed. Upstream copyright
+notices are kept intact.
+
+1. PXVIRT / Proxmox VE - AGPL-3.0-or-later
+   Components fetched by scripts/fetch-upstream.sh and patched under
+   patches/<component>/: pve-manager, pve-cluster, pve-common, qemu-server,
+   pve-container, pve-storage, pve-access-control, pve-ha-manager,
+   pve-firewall, pve-http-server, pve-guest-common, proxmox-ve,
+   proxmox-perl-rs, librados2-perl (Proxmox's fork, AGPL-3.0-or-later).
+   Changes: sysvinit conversion with zero systemd (no units, no systemctl, no
+   sd_notify, no libsystemd), journald removal (proxmox-perl-rs), the SuperMox
+   identity/join wiring, and the supermox-ui recolour of the PXVIRT widget
+   toolkit theme. The "Proxmox" name and logo are not used for SuperMox
+   branding (trademark).
+
+2. librust-proxmox-systemd-dev - AGPL-3.0-or-later
+   Vendored Rust crate from Proxmox (git.proxmox.com, proxmox.git; the crate's
+   Cargo.toml says license = "AGPL-3"). Repackaged as a Debian source package
+   under packaging/librust-proxmox-systemd-dev; SuperMox's changes are in its
+   debian/ directory.
+
+3. rrdtool - LGPL-2.1-or-later
+   Patched under patches/rrdtool: sysvinit conversion and the rados lock fix.
+
+4. ISC DHCP 4.4.3-P1 - ISC licence
+   Patched under patches/isc-dhcp and repackaged as supermox-dhcp-client:
+   the SuperMox patch, the GCC 15 / C23 build fix, and the drop of the
+   systemd-resolved dhclient hooks Debian ships.
+
+5. Syncthing - MPL-2.0
+   Runtime dependency of supermox-ve (packaging/supermox-ve/debian/control),
+   not vendored and not modified. bin/supermox-sync is SuperMox's own code and
+   only drives Syncthing's REST API.
+
+6. Android port (docs/android-port.md) - fetched at runtime, not vendored
+   LineageOS (GPL-2.0), the Lawnchair launcher (Apache-2.0) and Waydroid
+   (GPL-3.0-or-later) run inside a Waydroid LXC container; their notices are
+   kept.
+
+7. Devuan Ceres - the distribution base (a Debian fork; per-package licences).
+
+8. Spaced Linux - the PC-edition desktop the ISO builds on
+   (SUPERMOX_SPACED_REPO); used as-is through its Makefile, never edited. Its
+   licence is whatever the Spaced repository itself ships.
+
+SuperMox-only code (src/supermox, src/supermox_manager, bin/, init.d/,
+packaging of our own packages) is currently AGPL-3.0-or-later like the rest of
+the repo. Whether it should carry a different licence is an open decision for
+the project owner (see the fleet notes for task smx3).

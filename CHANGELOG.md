@@ -4,6 +4,10 @@
 
 ### Changed
 
+- `packaging/supermox-dhcp-client/debian/copyright` now names the SPDX licence
+  `AGPL-3.0-or-later` (was `AGPLv3`), as issue #5 planned; `tests/test-license.sh`
+  guards that `LICENSE` (full AGPL text) and `NOTICE` (upstream projects, licences,
+  changes) exist and are stated consistently everywhere.
 - The Android layer now selects the Waydroid image by node architecture
   (`supermox-android-setup --arch`: amd64 -> x86_64, arm64/armhf -> aarch64, riscv64/loong64
   refused) and refuses to download the image when no `waydroid (>= 1.6.3)` package is
