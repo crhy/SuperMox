@@ -17,6 +17,7 @@ Start with [architecture.md](architecture.md) for how the pieces fit, then
 | [any-hardware.md](any-hardware.md) | Capability tiers and running on any architecture. |
 | [android-port.md](android-port.md) | Phones as nodes: Waydroid, Lawnchair, first test phones. |
 | [pc-edition.md](pc-edition.md) | The installable PC edition on the Spaced Linux desktop. |
+| [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) | What a release must prove, from the measured state: build, boot, install, update, licence, and every open issue and blocker. |
 | [ui-and-branding.md](ui-and-branding.md) | Look, branding and assets. |
 | [supermox-manager.md](supermox-manager.md) | The SuperMox Manager desktop client: coverage, security, build and tests. |
 
