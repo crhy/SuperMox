@@ -330,7 +330,16 @@ else
 set -euo pipefail
 lb_dir="$lb_dir"
 mkdir -p "$lb_dir/config/package-lists" "$lb_dir/config/archives" "$lb_dir/config/includes.chroot/etc/supermox"
-printf 'supermox-ve\\nsupermox-tmpfiles\\n' >> "$lb_dir/config/package-lists/spaced.list.chroot"
+# Spaced's Makefile writes spaced.list.chroot from scripts/iso/package-list.sh
+# (about 175 packages). If make prepare stopped before that step -- the
+# 2026-12-30 attempt did -- the file is missing or holds only what
+# post-prepare appends, and the chroot would install almost nothing.
+# Regenerate it from the Spaced tree when it is too small.
+plist="$lb_dir/config/package-lists/spaced.list.chroot"
+if [ ! -s "\$plist" ] || [ "\$(wc -l < "\$plist")" -lt 10 ]; then
+  bash "$WORKTREE/scripts/iso/package-list.sh" > "\$plist"
+fi
+printf 'supermox-ve\\nsupermox-tmpfiles\\n' >> "\$plist"
 # ZERO systemd: Spaced bootstraps and installs systemd-standalone-sysusers and
 # systemd-standalone-tmpfiles. SuperMox uses opensysusers (Devuan's shell
 # sysusers, as scripts/build-rootfs.sh does) and its own supermox-tmpfiles.
@@ -341,6 +350,30 @@ for f in "$lb_dir/auto/config" "$lb_dir/config/common"; do
     sed -i 's/--include=systemd-standalone-sysusers,systemd-standalone-tmpfiles/--include=opensysusers/' "\$f"
   fi
 done
+# rhY's Devuan mirror (mirror.hootsoftware.com) is one box on his LAN and is often
+# down; Spaced's live-build/auto/config hard-codes it. Point every mirror the build
+# reads at the public merged mirror Spaced's own scripts default to, unless
+# SPACED_DEVUAN_MIRROR is set when post-prepare runs.
+mirror="\${SPACED_DEVUAN_MIRROR:-http://pkgmaster.devuan.org/merged}"
+for f in "$lb_dir/auto/config" "$lb_dir/config/common" "$lb_dir"/config/archives/*.list.chroot; do
+  if [ -f "\$f" ]; then
+    sed -i "s|http://mirror.hootsoftware.com/devuan/merged|\$mirror|g" "\$f"
+  fi
+done
+# debootstrap verifies the Debian parent InRelease (deb.debian.org testing) with the
+# keyring lb config was given -- Spaced's config/keyrings/devuan-archive-keyring.pgp,
+# which carries only Devuan keys -- so the 2026-12-30 build died on "Missing key ...
+# needed to verify signature" (both missing keys are Debian's, in the host's
+# debian-archive-keyring.gpg). Give debootstrap both keyrings in one file.
+host_debian_keyring=/usr/share/keyrings/debian-archive-keyring.gpg
+spaced_keyring="$WORKTREE/config/keyrings/devuan-archive-keyring.pgp"
+[ -r "\$host_debian_keyring" ] || { printf 'ERROR: no Debian keyring at %s (install debian-archive-keyring)\\n' "\$host_debian_keyring" >&2; exit 1; }
+[ -r "\$spaced_keyring" ] || { printf 'ERROR: no Spaced Devuan keyring at %s\\n' "\$spaced_keyring" >&2; exit 1; }
+mkdir -p "$lb_dir/config/keyrings"
+cat "\$host_debian_keyring" "\$spaced_keyring" > "$lb_dir/config/keyrings/debian-devuan.pgp"
+if [ -f "$lb_dir/auto/config" ]; then
+  sed -i "s|--keyring=[^ \"]*|--keyring=$lb_dir/config/keyrings/debian-devuan.pgp|" "$lb_dir/auto/config"
+fi
 sed -i '/^systemd-standalone-\(sysusers\|tmpfiles\)\$/d' "$lb_dir/config/package-lists/spaced.list.chroot"
 grep -qx opensysusers "$lb_dir/config/package-lists/spaced.list.chroot" \\
   || printf 'opensysusers\\n' >> "$lb_dir/config/package-lists/spaced.list.chroot"
