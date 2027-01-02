@@ -173,8 +173,10 @@ which VM); the harness never starts, stops or restarts a VM and never fixes anyt
 `--dry-run` prints the plan and makes no VM call. Waits are bounded by
 `SUPERMOX_RELEASE_HISTORY_TIMEOUT` (default 300 s) and `SUPERMOX_RELEASE_HISTORY_POLL`, so a
 full run can take minutes: start it in the background and poll its log.
-The bounded QMP probe in the pve-manager/qemu-server patch set is still owed (SuperMox#12):
-until it lands, `first-history` reports the stall instead of fixing it.
+The bounded QEMU CPU-flag probe has landed in the qemu-server patch set (SuperMox#12):
+`patches/qemu-server/0004-bound-cpu-flag-probe.patch` bounds the probe's start and its QMP
+query and tears the probe VM down on every path, so `first-history` now checks that the
+install actually files its history rather than reporting the stall.
 
 ## Live Manager tests
 

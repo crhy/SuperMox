@@ -134,6 +134,12 @@ the upstream versions SuperMox builds. Each change is classified:
 PXVIRT and upstream Proxmox leave `query_supported_cpu_flags` unbounded. SuperMox
 adds `patches/qemu-server/0004-bound-cpu-flag-probe.patch` on top of the table above:
 
+- the probe's START is bounded too: `run_command` reads the child's stdout and stderr
+  until EOF, and with pve-qemu-kvm 11.1 `-daemonize` keeps the daemonized child's stderr
+  open, so an unbounded start is what left pvestatd in `select()`. The probe now runs
+  through `['/bin/sh', '-c', 'exec "$@" 2>/dev/null', 'sh', @$cmd]` with
+  `timeout => $CPU_FLAG_PROBE_TIMEOUT`, inside the same `eval` as the query, so a start
+  error still reaches the teardown;
 - the `query-cpu-model-expansion` QMP call gets `timeout => $CPU_FLAG_PROBE_TIMEOUT`
   (30 s) and `noerr => 1`, both already supported by `PVE::QemuServer::Monitor::qmp_cmd`;
 - the probe VM is torn down on every exit path: the pid from
@@ -146,9 +152,11 @@ adds `patches/qemu-server/0004-bound-cpu-flag-probe.patch` on top of the table a
 This is what SuperMox#12 shows: pvestatd reporting "running" while stalled in
 `do_select`/`core_sys_select` on the probe's QMP socket and filing no RRD history,
 with a `[kvm] <defunct>` child left behind. Checked offline by
-`tests/test-qmp-probe-bound.sh` against
-`tests/fixtures/qemu-server-cpu-flag-probe.pl` (verbatim pinned excerpt of
-`src/PVE/QemuServer.pm` lines 2989-3062 at `71ea0ac7`, qemu-server 9.2.13).
+`tests/test-qmp-probe-bound.sh` (the code patch against
+`tests/fixtures/qemu-server-cpu-flag-probe.pl`, a verbatim pinned excerpt of
+`src/PVE/QemuServer.pm` lines 2983-3056 at `2f13e347`, qemu-server 9.2.24) and by
+`tests/test-cpu-flag-probe.sh` (the whole shipped patch set - code plus the two changelog
+stanzas - applied to the pinned pre-images in order, with tamper self-tests).
 
 ## pve-common
 
