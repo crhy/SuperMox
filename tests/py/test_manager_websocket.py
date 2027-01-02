@@ -170,6 +170,12 @@ class _EchoServer:
     socket instead is worse still: it parks the serving thread inside accept(),
     and closing a socket does not wake a thread already blocked in accept() on
     it, so stop() burned its whole join timeout and leaked the thread.
+
+    Every accepted connection is registered before its handshake and every
+    connection thread is recorded, so stop() closes and joins all of them,
+    including one still parked in do_handshake(): a thread that outlives stop()
+    holds its fd into the next test and closes it there once a later test has
+    reused the number.
     """
 
     _POLL = 0.2            # select() timeout, seconds
@@ -189,7 +195,8 @@ class _EchoServer:
         self.socket.listen(8)
         self._serving = True
         self._lock = threading.Lock()
-        self._open = []     # (thread, connection) still being served
+        self._open = []     # (thread, connection) this server is still serving
+        self._threads = []  # every connection thread this server started
         self._closing = set()  # fds this server owns and has already closed
         self._overlap = 0   # most connections served at once
         self.thread = threading.Thread(target=self._serve, daemon=True)
@@ -242,8 +249,17 @@ class _EchoServer:
                 plain, _address = self.socket.accept()
             except OSError:
                 return
-            threading.Thread(target=self._connection,
-                             args=(plain,), daemon=True).start()
+            thread = threading.Thread(target=self._connection,
+                                      args=(plain,), daemon=True)
+            with self._lock:
+                # Registered before the handshake, so stop() closes and joins a
+                # connection whose TLS handshake has not finished yet: a thread
+                # parked in do_handshake() is not in _open until it succeeds, and
+                # one that outlives stop() holds its fd into the next test.
+                self._open.append((thread, plain))
+                self._threads.append(thread)
+                self._overlap = max(self._overlap, len(self._open))
+            thread.start()
 
     def _close(self, connection):
         """Close ONE connection this server owns, exactly once, right now.
@@ -268,6 +284,14 @@ class _EchoServer:
             if fd is not None:
                 self._closing.add(fd)
         try:
+            # shutdown() wakes a thread parked in do_handshake()/recv() on this
+            # fd: close() alone does not, on Linux a blocked read stays blocked
+            # after the number is closed, so the thread would outlive stop() and
+            # close the fd once a later test had reused it.
+            connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
             connection.close()
         except OSError:
             pass
@@ -287,6 +311,13 @@ class _EchoServer:
             self._dbg("wrap-fail", plain, exc)
             plain.close()
             return
+        current = threading.current_thread()
+        with self._lock:
+            # Publish the TLS socket before do_handshake(): wrap_socket() detached
+            # plain, so the object in _open must be the one that holds the fd, or
+            # stop() closes a detached socket and leaves the fd to the thread.
+            self._open = [(thread, connection if thread is current else sock)
+                          for thread, sock in self._open]
         try:
             connection.do_handshake()
         except OSError as exc:
@@ -298,12 +329,7 @@ class _EchoServer:
             self._close(connection)
             return
         with self._lock:
-            if not self._serving:
-                abandoned = True
-            else:
-                abandoned = False
-                self._open.append((threading.current_thread(), connection))
-                self._overlap = max(self._overlap, len(self._open))
+            abandoned = not self._serving
         if abandoned:
             # Close OUTSIDE the lock: _close re-acquires self._lock, and a
             # non-reentrant Lock deadlocks if we call it while holding it (stop()
@@ -367,7 +393,9 @@ class _EchoServer:
             self._dbg("stop-close", connection)
             self._close(connection)
         deadline = time.monotonic() + self._JOIN
-        for thread, _connection in open_now:
+        with self._lock:
+            threads = list(self._threads)
+        for thread in threads:
             thread.join(timeout=max(0.0, deadline - time.monotonic()))
         if self.thread:
             self.thread.join(timeout=5)
@@ -450,6 +478,22 @@ class Handshake(unittest.TestCase):
         self.abandon(server)
         server.stop()
         self.assertFalse(server.thread.is_alive())
+
+    def test_stop_joins_a_connection_still_in_the_tls_handshake(self):
+        # A client that opens TCP and never starts TLS leaves the server's
+        # connection thread parked in do_handshake() for the whole per-connection
+        # timeout. stop() must close that connection and join its thread, or the
+        # thread outlives the test still holding an fd, and closes it there once
+        # the number has been recycled by a later test (crhy/SuperMox#11:
+        # "a daemon thread ... left by an earlier module").
+        known = {thread for thread in threading.enumerate()}
+        server = self.serve()
+        plain = socket.create_connection(("127.0.0.1", server.port), timeout=5)
+        self.addCleanup(plain.close)
+        time.sleep(0.3)          # let the server accept and start the handshake
+        server.stop()
+        self.assertEqual([thread for thread in threading.enumerate()
+                          if thread not in known], [])
 
     def test_ping_round_trip(self):
         server = self.serve()
