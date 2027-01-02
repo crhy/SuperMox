@@ -39,6 +39,9 @@ class FakeSock:
     def recv(self, count):
         return b""
 
+    def fileno(self):
+        raise OSError
+
     def sendall(self, data):
         self.sent.append(data)
         if self._events is not None:
