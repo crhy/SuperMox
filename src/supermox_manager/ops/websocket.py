@@ -43,7 +43,8 @@ def _describe(sock):
     The fd number is what makes fd reuse across test modules visible; a socket
     whose fd is already gone reports fd=closed. Nothing here can be a secret.
     A fake socket (the guards in tests/py hand WebSocket a bare object) has
-    neither fileno() nor getpeername(), so both are optional.
+    neither fileno() nor getpeername(), so both are optional; AttributeError
+    counts as "no fd" too, since this line must never kill a session.
     """
     try:
         fileno = sock.fileno()

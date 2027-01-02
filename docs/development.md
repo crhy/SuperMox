@@ -60,15 +60,18 @@ Nothing outside `build/` is written.
 | `iso-prepare` | where a Spaced checkout exists | `scripts/build-iso.sh --prepare-only` (`SUPERMOX_SPACED_REPO`; SKIPs naming it when absent) |
 | `vm-install` | no | `scripts/vm-test-install.sh` |
 | `web-admin` | no | `tests/manager-live.sh` |
-| `hardware-matrix` | no | `scripts/supermox-node-caps.sh` per profile |
+| `hardware-matrix` | yes | `scripts/hardware-matrix.sh` |
 
-The last three need a VM and are reported `SKIP` with the concrete missing prerequisite
+The last two need a VM and are reported `SKIP` with the concrete missing prerequisite
 (`sshpass` missing, `SUPERMOX_TEST_DIR` absent, `scripts/vm-status.sh` reporting no VM),
 never `OK`. `vm-install` also boots a nested-KVM test VM, so it only runs when the
-operator sets `SUPERMOX_MONTHLY_VM=1` (one VM at a time). The nested-KVM install, the
-web/API VM lifecycle and the hardware matrix are the next slices and stay open behind
-[#2](https://github.com/crhy/SuperMox/issues/2); the scheduled monthly trigger needs the
-runner and is not part of this slice either.
+operator sets `SUPERMOX_MONTHLY_VM=1` (one VM at a time). `hardware-matrix` is offline: it
+prints one line per profile (amd64, arm64, armhf, riscv64, loong64) from
+`scripts/arch.sh` plus a host line from `scripts/supermox-node-caps.sh`, and exits 1 naming
+the profile when a targeted QEMU binary is absent. The physical half of the matrix — the
+host checklist in [docs/any-hardware.md](any-hardware.md) — is still a manual step on each
+real node; the nested-KVM install, the web/API VM lifecycle and the scheduled monthly trigger
+stay open behind [#2](https://github.com/crhy/SuperMox/issues/2).
 
 ## Build and test VMs
 

@@ -117,7 +117,7 @@ while IFS= read -r l; do
     patches | proxmox-systemd-crate | proxmox-systemd-pkg | pve-manager-sources | \
     reap-orphans | release-check | supermox-binfmt | supermox-dhcp-client | \
     supermox-manager | supermox-tmpfiles | sync-live | sysvservice | \
-    vm-boot-iso | vm-build-tooling | vm-lan-pair | vm-scripts)
+    vm-boot-iso | vm-build-tooling | vm-lan-pair | vm-scripts | hardware-matrix)
       if [ "$kind" != "offline" ]; then
         echo "FAIL: $name is not marked offline"
         order_bad=1
@@ -127,7 +127,7 @@ while IFS= read -r l; do
         order_bad=1
       fi
       ;;
-    vm-install | web-admin | hardware-matrix)
+    vm-install | web-admin)
       if [ "$kind" != "vm" ]; then
         echo "FAIL: $name is not marked vm"
         order_bad=1
@@ -166,7 +166,8 @@ assert_has "DRY-RUN init-wg (offline): bash tests/test-init-wg.sh"
 assert_has "DRY-RUN init-sync-flags (offline): bash tests/test-init-sync-flags.sh"
 assert_has "DRY-RUN vm-install (vm): bash scripts/vm-test-install.sh"
 assert_has "DRY-RUN web-admin (vm): bash tests/manager-live.sh"
-assert_has "DRY-RUN hardware-matrix (vm):"
+# SuperMox#3: the hardware matrix is now a real offline step, not a placeholder.
+assert_has "DRY-RUN hardware-matrix (offline): bash scripts/hardware-matrix.sh"
 # f250: the newer 11.26 offline checks are in the plan too, before the VM steps.
 assert_has "DRY-RUN dhcp-client-port (offline): bash tests/test-dhcp-client-port.sh"
 assert_has "DRY-RUN local-env (offline): bash tests/test-local-env.sh"
@@ -250,19 +251,21 @@ if ! grep -qE '^timestamp [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z
   fail=1
 fi
 
-# 5. The VM steps skip with the concrete missing prerequisite, never OK.
+# 5. The VM steps skip with the concrete missing prerequisite, never OK. The
+#    hardware matrix is offline now, so it runs for real in this same run and is
+#    recorded OK, which is the proof the step is no longer a placeholder.
 state_vm="$root/state-vm"
 rm -rf "$state_vm"
 run_vm --only vm-install,web-admin,hardware-matrix --state-dir "$state_vm" --line 12.26
 assert_rc 0
 assert_has "SKIP vm-install SUPERMOX_TEST_DIR absent:"
 assert_has "SKIP web-admin scripts/vm-status.sh: no SuperMox VM running"
-assert_has "SKIP hardware-matrix no hardware matrix here yet"
+assert_has "OK hardware-matrix"
 assert_lacks "OK vm-install"
 assert_lacks "OK web-admin"
-if grep -qE '^(vm-install|web-admin|hardware-matrix) OK' "$state_vm/manifest.txt"; then
+if grep -qE '^(vm-install|web-admin) OK' "$state_vm/manifest.txt"; then
   echo "FAIL: a VM step was recorded OK without a VM"
-  printf '%s\n' "$(cat "$state_vm/manifest.txt")"
+  printf '%s\n' "$state_vm/manifest.txt"
   fail=1
 fi
 if [ "$(step_lines "$state_vm/manifest.txt")" -ne 3 ]; then
